@@ -8,7 +8,7 @@
  *
  * Rodar:  node tests/troca-aviso.test.mjs
  */
-import { onRequestPost, textoConversa, variantesWa, dentroDaJanela, proximaAbertura, textoCancelado } from '../functions/api/troca-aviso.js';
+import { onRequestPost, textoConversa, variantesWa, dentroDaJanela, proximaAbertura, textoCancelado, notaCancelado, assuntoAbertura } from '../functions/api/troca-aviso.js';
 
 let falhas = 0, total = 0;
 function ok(nome, real, esperado) {
@@ -162,5 +162,14 @@ console.log('\n4) Prazo de 7 dias para postar (13/11/2026)');
   ok('cancelado: anotação interna para a Vi, com registro próprio', ch.some(c => c.metodo === 'POST' && /troca_cancelado_4665143571/.test(c.corpo || '') && /contexto interno: em .* cancelou o código 4665143571/.test(c.corpo || '') && /NÃO foi avisada/.test(c.corpo || '')), true);
 }
 
+
+console.log('\n5) Código que nunca chegou e assunto da abertura (01/12/2026, Laís #9531)');
+{
+  const n = notaCancelado({ dia: '01/12', codigo: 'X', pedido: '#9531', nuncaChegou: true });
+  ok('nunca chegou: não culpa a cliente e a equipe decide', [/nunca chegou/.test(n), /não diga que o prazo dela acabou/.test(n), /equipe decidir/.test(n)], [true, true, true]);
+  ok('troca de 30 dias fala de troca', /troca do pedido #1 porque a cliente não postou em 30 dias/.test(notaCancelado({ dia: 'd', codigo: 'X', pedido: '#1', troca30: true })), true);
+  ok('devolução de 7 dias continua igual', /7 dias depois de receber o código/.test(notaCancelado({ dia: 'd', codigo: 'X', pedido: '#1' })), true);
+  ok('abertura: devolução e crédito não viram "troca"', [assuntoAbertura('devolucao', '#9531'), assuntoAbertura('credito', '#1'), assuntoAbertura('troca', '#2')], ['devolução do pedido #9531', 'devolução do pedido #1', 'troca do pedido #2']);
+}
 console.log(falhas ? `\n✗ ${falhas} de ${total} falharam` : `\n✓ TODOS OS TESTES PASSARAM — ${total}/${total}`);
 if (falhas) process.exit(1);

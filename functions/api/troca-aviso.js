@@ -55,6 +55,14 @@ export function textoConversa({ nome, pedido, codigo, validade, tipo = 'troca', 
 }
 
 // Prazo de 7 dias para postar (Bárbara, 13/11/2026: "elas têm 7 dias, depois disso precisamos automaticamente cancelar")
+// Anotação para a Vi quando o robô cancela (a cliente não é avisada). nuncaChegou (01/12/2026, Bárbara: "se ela não
+// responde, deixa quieto e espera ela nos retornar"): o código nunca chegou a ela; se voltar, a equipe decide.
+export function notaCancelado({ dia, codigo, pedido, troca30 = false, nuncaChegou = false }) {
+  if (nuncaChegou) return `[contexto interno: em ${dia} o robô cancelou o código ${codigo} do pedido ${pedido}, que nunca chegou à cliente porque ela não respondeu a conversa. A cliente NÃO foi avisada. Se ela voltar querendo devolver ou trocar, registre o caso para a equipe decidir; não diga que o prazo dela acabou e não gere nem prometa código novo.]`;
+  if (troca30) return `[contexto interno: em ${dia} o robô cancelou o código ${codigo} da troca do pedido ${pedido} porque a cliente não postou em 30 dias, mesmo com os códigos renovados. A cliente NÃO foi avisada. Se ela perguntar, explique com calma que o prazo de 30 dias para postar a troca terminou; se ela ainda quiser trocar, registre o caso para a equipe. Não gere nem prometa código novo.]`;
+  return `[contexto interno: em ${dia} o robô cancelou o código ${codigo} da devolução do pedido ${pedido} porque a cliente não postou em 7 dias depois de receber o código (regra da loja). A cliente NÃO foi avisada. Se ela perguntar do código ou da devolução, explique com calma que o prazo de 7 dias para postar terminou e o código foi cancelado; se ela ainda quiser devolver, registre o caso para a equipe. Não gere nem prometa código novo.]`;
+}
+
 // troca30 (24/11/2026): troca que passou dos 30 dias com os códigos renovados e sem postagem
 export function textoCancelado({ nome, pedido, codigo, troca30 = false }) {
   const primeiro = String(nome || '').trim().split(/\s+/)[0] || '';
@@ -170,7 +178,7 @@ export async function onRequestPost({ env, request }) {
     // cancela, o robô só avisa quando a cliente questionar na Vi"): fica só a anotação para a Vi explicar se perguntarem.
     if (cancelado) {
       const dia = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
-      const nota = `[contexto interno: em ${dia} o robô cancelou o código ${codigo} da devolução do pedido ${o.name} porque a cliente não postou em 7 dias depois de receber (regra da loja). A cliente NÃO foi avisada. Se ela perguntar do código ou da devolução, explique com calma que o prazo de 7 dias para postar terminou e o código foi cancelado; se ela ainda quiser devolver, registre o caso para a equipe. Não gere nem prometa código novo.]`;
+      const nota = notaCancelado({ dia, codigo, pedido: o.name, troca30: !!b.troca30, nuncaChegou: !!b.nunca_chegou });
       await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens`, { method: 'POST', headers: { ...sbH, Prefer: 'return=minimal' },
         body: JSON.stringify({ msg_id: msgId, wa_id: wa, role: 'assistant', texto: nota }) }).catch(() => {});
       return json({ enviado: true, via: 'anotacao', mensagem: nota });
@@ -187,7 +195,7 @@ export async function onRequestPost({ env, request }) {
       // A etiqueta comum precisa do PDF, que modelo não leva: sempre abre a conversa primeiro
       const s = (comum || cancelado) ? { erro: 'modelo' } : await enviarModeloDaLoja(env, wa, TEMPLATE_TROCA, [nome || 'cliente', num, codigo, dia]);
       if (s.erro === 'modelo') {
-        const aberta = await abrirConversa(env, sbH, wa, nome, o.name);
+        const aberta = await abrirConversa(env, sbH, wa, nome, o.name, await tipoDoItem(b));
         return json({ enviado: false, motivo: 'fora_da_janela', conversa_aberta: aberta, mensagem: texto });
       }
       if (s.erro) return json({ enviado: false, motivo: 'meta_recusou', detalhe: s.detalhe || s.erro, mensagem: texto });
@@ -206,16 +214,18 @@ export async function onRequestPost({ env, request }) {
 
 // O modelo aprovado de continuidade, para a cliente responder e a janela abrir: a cada 3 dias, até 3 vezes por pedido.
 // Devolve true (mandou agora), 'ja_pedida' (mandou há menos de 3 dias ou já foram 3) ou false (a Meta não aceitou).
-async function abrirConversa(env, sbH, wa, nome, pedido) {
+// assunto (01/12/2026): devolução e crédito não são "troca" (Laís #9531 recebia "troca do pedido" numa devolução)
+export function assuntoAbertura(tipo, pedido) { return `${tipo === 'troca' ? 'troca' : 'devolução'} do pedido ${pedido}`; }
+async function abrirConversa(env, sbH, wa, nome, pedido, tipo = 'troca') {
   const base = 'troca_abrir_' + String(pedido).replace(/\D/g, '');
   const ant = await (await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens?msg_id=like.${base}*&select=msg_id,created_at&limit=20`, { headers: sbH })).json();
   const id = proximaAbertura(base, Array.isArray(ant) ? ant : []);
   if (!id) return 'ja_pedida';
-  const s = await enviarModeloDaLoja(env, wa, TEMPLATE_ABRIR, [nome || 'cliente', `troca do pedido ${pedido}`]);
+  const s = await enviarModeloDaLoja(env, wa, TEMPLATE_ABRIR, [nome || 'cliente', assuntoAbertura(tipo, pedido)]);
   if (s.erro) return false;
   await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens`, {
     method: 'POST', headers: { ...sbH, Prefer: 'return=minimal' },
-    body: JSON.stringify({ msg_id: id, wa_id: wa, role: 'assistant', texto: `${s.texto || ''}\n[contexto interno: mensagem automática para reabrir a conversa, porque o código de postagem da troca do pedido ${pedido} já saiu e o WhatsApp não deixa mandar fora das 24 h. Quando ela responder, o código chega sozinho em poucos minutos numa mensagem da loja. Não invente nem repita código.]` }),
+    body: JSON.stringify({ msg_id: id, wa_id: wa, role: 'assistant', texto: `${s.texto || ''}\n[contexto interno: mensagem automática para reabrir a conversa, porque o código de postagem da ${assuntoAbertura(tipo, pedido)} já saiu e o WhatsApp não deixa mandar fora das 24 h. Quando ela responder, o código chega sozinho em poucos minutos numa mensagem da loja. Não invente nem repita código.]` }),
   }).catch(() => {});
   return true;
 }
