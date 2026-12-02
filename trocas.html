@@ -175,6 +175,7 @@
   var API = '/api/trocas-portal';
   var estado = { pedido: '', email: '', dados: null };
   var $ = function (id) { return document.getElementById(id); };
+  var corDe = function (v) { v = String(v || ''); return v.indexOf(' / ') > -1 ? v.split(' / ')[0].trim() : ''; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var brl = function (v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
   var dia = function (iso) { return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }); };
@@ -252,7 +253,8 @@
         '<div class="opcoes" id="o' + i + '" hidden>' + qtdSel +
           '<p class="titulo-op">O que você prefere?</p>' +
           '<label class="escolha' + (semTroca ? ' off' : '') + '"><input type="radio" name="t' + i + '" value="troca"' + (semTroca ? ' disabled' : '') + '><div><b>Trocar pelo mesmo modelo, em outro tamanho ou cor</b><span>' + (semTroca ? 'Este modelo não tem outra opção para troca.' : 'Mandamos a peça nova assim que a sua chegar.') + '</span></div></label>' +
-          '<div class="sub-op" id="s' + i + '" hidden><select id="v' + i + '"><option value="">Escolha o novo tamanho e cor</option>' + opcoesTroca + '</select></div>' +
+          '<div class="sub-op" id="s' + i + '" hidden><select id="v' + i + '"><option value="">Escolha o novo tamanho e cor</option>' + opcoesTroca + '</select>' +
+            '<p class="aviso-cor" id="ac' + i + '" hidden style="margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-size:14px"></p></div>' +
           '<label class="escolha"><input type="radio" name="t' + i + '" value="credito"><div><b>Crédito para escolher outra peça da loja</b><span>' + brl(it.valor_unit) + ' por peça de saldo na sua conta, válido por 90 dias. Dá para usar em uma ou mais compras até acabar.</span></div></label>' +
           '<div class="grupo" style="margin-top:12px"><label class="campo" for="m' + i + '">Motivo</label><select id="m' + i + '"><option value="">Escolha o motivo</option>' + motivos + '</select></div>' +
           '<div class="grupo"><label class="campo" for="ob' + i + '">Quer contar mais alguma coisa? (opcional)</label><textarea id="ob' + i + '" maxlength="300" placeholder="Ex.: ficou curta no comprimento"></textarea></div>' +
@@ -269,6 +271,14 @@
     d.itens.forEach(function (it, i) {
       document.querySelectorAll('input[name="t' + i + '"]').forEach(function (r) {
         r.addEventListener('change', function () { var s = $('s' + i); if (s) s.hidden = r.value !== 'troca'; });
+      });
+      // Cor diferente da peça original: avisa na hora (Camila #9677 queria só o tamanho e escolheu Preto sem perceber, 02/12/2026)
+      var sel = $('v' + i), av = $('ac' + i);
+      if (sel && av) sel.addEventListener('change', function () {
+        var nova = sel.value ? corDe(sel.options[sel.selectedIndex].text) : '', atual = corDe(it.variante);
+        var muda = !!(nova && atual && nova.toLowerCase() !== atual.toLowerCase());
+        av.hidden = !muda;
+        av.textContent = muda ? 'Atenção: você escolheu a cor ' + nova + '. A sua peça é ' + atual + '. Se quer só outro tamanho, escolha ' + atual + '.' : '';
       });
     });
     var pendentes = d.itens.filter(function (it) { return it.qtd_disponivel > 0; }).length;
@@ -294,6 +304,8 @@
       if (!motivo) { erro = 'Escolha o motivo de ' + it.titulo + '.'; return; }
       itens.push({ line_id: it.id, tipo: t.value, nova_variante_id: nova, motivo: motivo, obs: $('ob' + i).value, qtd: $('q' + i) ? Number($('q' + i).value) : 1 });
       var novaTxt = nova ? $('v' + i).options[$('v' + i).selectedIndex].text : '';
+      var corMuda = nova && corDe(novaTxt) && corDe(it.variante) && corDe(novaTxt).toLowerCase() !== corDe(it.variante).toLowerCase();
+      if (corMuda) novaTxt += ' (cor diferente da sua peça)';
       resumo.push('<b>' + esc(it.titulo) + ' ' + esc(it.variante) + '</b>, ' + (t.value === 'troca' ? 'trocar por ' + esc(novaTxt)
         : t.value === 'credito' ? 'crédito de ' + brl(it.valor_unit * (itens[itens.length - 1].qtd || 1)) + ' para outra peça'
         : 'dinheiro de volta, ' + brl(it.valor_unit * (itens[itens.length - 1].qtd || 1))));

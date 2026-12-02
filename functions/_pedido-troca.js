@@ -38,6 +38,16 @@ const erros = (r, nome) => {
   if (e.length) throw new Error(`${nome}: ${e.map(x => x.message).join('; ')}`);
 };
 
+// Troca que muda a COR da peça (02/12/2026, Camila #9677: queria só o tamanho do Militar P e escolheu Preto P sem
+// perceber). O portal avisa na tela; aqui o pedido de troca ganha nota e tag pra quem embala conferir.
+export const TAG_COR_DIFERENTE = 'troca-cor-diferente';
+const corDe = v => { const t = String(v || ''); return t.includes(' / ') ? t.split(' / ')[0].trim() : ''; };
+export function coresDiferentes(itens) {
+  return (itens || []).filter(it => it.tipo === 'troca' && it.nova_variante)
+    .map(it => ({ titulo: it.titulo || '', de: corDe(it.variante), para: corDe(it.nova_variante) }))
+    .filter(c => c.de && c.para && c.de.toLowerCase() !== c.para.toLowerCase());
+}
+
 // Rascunho igual ao manual: mesma cliente, mesmo endereço e CPF do pedido original, peças
 // novas com 100% de desconto, frete zero. Sem descontos automáticos (combo) por cima.
 export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
@@ -49,6 +59,10 @@ export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
   };
   const cpf = ((original.localizedFields && original.localizedFields.nodes) || []).find(n => n.key === 'TAX_CREDENTIAL_BR');
   const num = String(numeroOriginal || original.name || '').replace(/\D/g, '');
+  const mudaCor = coresDiferentes(itens);
+  const avisoCor = mudaCor.length
+    ? ` ATENÇÃO COR: ${mudaCor.map(c => `${c.titulo} ${c.de} → ${c.para}`).join('; ')}. A cliente escolheu outra cor no portal, confira antes de embalar.`
+    : '';
   return {
     ...(original.customer && original.customer.id ? { purchasingEntity: { customerId: original.customer.id } } : {}),
     email: original.email || undefined,
@@ -70,8 +84,8 @@ export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
     }),
     shippingLine: { title: 'Troca grátis', priceWithCurrency: { amount: 0, currencyCode: 'BRL' } },
     acceptAutomaticDiscounts: false,
-    note: `TROCA do pedido #${num} pelo portal (protocolo ${protocolo}). Peça nova só sai depois que a antiga chegar e for conferida (aba TROCAS).`,
-    tags: [TAG_TROCA, TAG_AGUARDANDO, 'troca-de-' + num, tagProtocolo(protocolo)],
+    note: `TROCA do pedido #${num} pelo portal (protocolo ${protocolo}). Peça nova só sai depois que a antiga chegar e for conferida (aba TROCAS).${avisoCor}`,
+    tags: [TAG_TROCA, TAG_AGUARDANDO, 'troca-de-' + num, tagProtocolo(protocolo), ...(mudaCor.length ? [TAG_COR_DIFERENTE] : [])],
   };
 }
 
