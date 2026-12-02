@@ -130,6 +130,33 @@ export function dentroDaJanela(ultimaDaCliente, agora = Date.now()) {
   return !!ultimaDaCliente && agora - new Date(ultimaDaCliente).getTime() < JANELA_MS;
 }
 
+// 02/12/2026 (Bárbara: "isso já deveria ter sido automático desde o momento que eu paguei"): a reversa foi paga, o código
+// saiu e chegou à cliente, mas o caso dela continuava aberto na fila da Marcelly (Camila #9509 ficou 20 h assim). Agora,
+// quando o código chega, o caso aberto do pedido que só esperava a etiqueta/código fecha sozinho. Caso que também pede
+// dinheiro, reenvio ou fala de peça errada fica aberto, só com a anotação de que o código foi.
+const CASO_DE_CODIGO = /troca|devolu|etiqueta|revers|postagem/i;
+const CASO_COM_OUTRA_PENDENCIA = /reembols|estorn|cancel|faltant|faltando|reenvi|despach|errad|defeito|cr[eé]dito|vale-troca|dinheiro/i;
+/** O caso só esperava o código de devolução? Olha o tipo (a Vi junta ali todos os motivos com " · "). Pura (testes). */
+export function casoSoEsperaCodigo(c) {
+  const tipo = String((c && c.tipo) || '');
+  return CASO_DE_CODIGO.test(tipo) && !CASO_COM_OUTRA_PENDENCIA.test(tipo);
+}
+async function fecharCasosDoCodigo(sbH, { num, wa, codigo }, agora = Date.now()) {
+  const q = `wati_sac_casos?status=eq.aberto&or=(pedido.eq.${num},pedido.eq.%23${num},and(pedido.is.null,wa_id.eq.${wa}))&select=id,tipo,resumo`;
+  const casos = await (await fetch(`${SB_URL}/rest/v1/${q}`, { headers: sbH })).json();
+  if (!Array.isArray(casos)) return [];
+  const dia = new Date(agora).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
+  const feitos = [];
+  for (const c of casos) {
+    const fecha = casoSoEsperaCodigo(c);
+    const nota = `+ [${dia}] Código de postagem ${codigo} enviado à cliente pelo WhatsApp (automático).` + (fecha ? ' Caso fechado sozinho.' : ' O caso tem outra pendência e continua aberto.');
+    const corpo = { resumo: (nota + '\n\n' + (c.resumo || '')).slice(0, 3000), atualizado_at: new Date(agora).toISOString(), ...(fecha ? { status: 'resolvido' } : {}) };
+    await fetch(`${SB_URL}/rest/v1/wati_sac_casos?id=eq.${c.id}&status=eq.aberto`, { method: 'PATCH', headers: { ...sbH, Prefer: 'return=minimal' }, body: JSON.stringify(corpo) });
+    feitos.push({ id: c.id, fechado: fecha });
+  }
+  return feitos;
+}
+
 export async function onRequestPost({ env, request }) {
   let b = {};
   try { b = await request.json(); } catch { return json({ erro: 'corpo inválido' }, 400); }
@@ -211,6 +238,7 @@ export async function onRequestPost({ env, request }) {
       method: 'POST', headers: { ...sbH, Prefer: 'return=minimal' },
       body: JSON.stringify({ msg_id: msgId, wa_id: wa, role: 'assistant', texto: cancelado ? `${texto}\n[contexto interno: o robô cancelou o código ${codigo} do pedido ${o.name} porque ela não postou em 7 dias (regra da Bárbara). Se ela quiser devolver, registre o caso para a equipe; não gere nem prometa código novo.]` : `${texto}\n[contexto interno: mensagem automática da troca do pedido ${o.name}, código de postagem ${codigo}. Se ela perguntar, o código também foi para o e-mail da compra, mandado pelos Correios.]` }),
     }).catch(() => {});
+    await fecharCasosDoCodigo(sbH, { num, wa, codigo }).catch(() => {});
     return json({ enviado: true, via, mensagem: texto });
   } catch (e) {
     return json({ enviado: false, motivo: 'erro', detalhe: e.message }, 502);

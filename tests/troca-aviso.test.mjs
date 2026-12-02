@@ -8,7 +8,7 @@
  *
  * Rodar:  node tests/troca-aviso.test.mjs
  */
-import { onRequestPost, textoConversa, variantesWa, dentroDaJanela, proximaAbertura, textoCancelado, notaCancelado, assuntoAbertura } from '../functions/api/troca-aviso.js';
+import { onRequestPost, textoConversa, variantesWa, dentroDaJanela, proximaAbertura, textoCancelado, notaCancelado, assuntoAbertura, casoSoEsperaCodigo } from '../functions/api/troca-aviso.js';
 
 let falhas = 0, total = 0;
 function ok(nome, real, esperado) {
@@ -185,6 +185,16 @@ console.log('\n5) Código que nunca chegou e assunto da abertura (01/12/2026, La
   ok('troca de 30 dias fala de troca', /troca do pedido #1 porque a cliente não postou em 30 dias/.test(notaCancelado({ dia: 'd', codigo: 'X', pedido: '#1', troca30: true })), true);
   ok('devolução de 7 dias continua igual', /7 dias depois de receber o código/.test(notaCancelado({ dia: 'd', codigo: 'X', pedido: '#1' })), true);
   ok('abertura: devolução e crédito não viram "troca"', [assuntoAbertura('devolucao', '#9531'), assuntoAbertura('credito', '#1'), assuntoAbertura('troca', '#2')], ['devolução do pedido #9531', 'devolução do pedido #1', 'troca do pedido #2']);
+}
+
+console.log('\n6) Caso fecha sozinho quando o código chega (02/12/2026, Camila #9509 ficou 20 h aberta)');
+{
+  ok('só a etiqueta de devolução: fecha', casoSoEsperaCodigo({ tipo: 'troca de tamanho macaquinho' }), true);
+  ok('link de troca que não funcionou: fecha', casoSoEsperaCodigo({ tipo: 'link de troca não funcionou' }), true);
+  ok('peça errada com reembolso (Carol #9905): fica aberto', casoSoEsperaCodigo({ tipo: 'troca (peca_errada) · reembolso/cancelamento' }), false);
+  ok('troca com reenvio de peça faltando: fica aberto', casoSoEsperaCodigo({ tipo: 'troca · item faltante' }), false);
+  ok('caso que não é de troca: não mexe', casoSoEsperaCodigo({ tipo: 'pedido atrasado' }), false);
+  ok('sem tipo: não mexe', casoSoEsperaCodigo({}), false);
 }
 console.log(falhas ? `\n✗ ${falhas} de ${total} falharam` : `\n✓ TODOS OS TESTES PASSARAM — ${total}/${total}`);
 if (falhas) process.exit(1);
