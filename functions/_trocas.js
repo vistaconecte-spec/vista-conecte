@@ -158,6 +158,10 @@ export function pedidoPublico(order, docs, agora = new Date()) {
       const daLoja = ((li.product && li.product.variants && li.product.variants.nodes) || [])
         .filter(v => v.id !== atual && v.availableForSale !== false)
         .map(v => ({ id: v.id, titulo: v.title }));
+      // Mesma cor primeiro: a lista vinha na ordem da loja (Preto no topo) e a Camila #9677, que só queria trocar o
+      // tamanho do Militar P, escolheu "Preto / P" sem perceber (troca #9901 saiu na cor errada, 02/12/2026).
+      const corAtual = String(li.variantTitle || '').split(' / ')[0].trim().toLowerCase();
+      if (corAtual) daLoja.sort((a, b) => (String(b.titulo).split(' / ')[0].trim().toLowerCase() === corAtual) - (String(a.titulo).split(' / ')[0].trim().toLowerCase() === corAtual));
       // Avulso cuja cor não existe no produto da loja (o Cropped Canelado Cinza só existe dentro
       // do conjunto): os outros tamanhos da mesma peça entram como avulso no pedido de troca.
       const opcoes = !li.variant && !atual ? [...outrosTamanhosAvulso(li.title), ...daLoja] : daLoja;

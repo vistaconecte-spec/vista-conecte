@@ -70,6 +70,11 @@ console.log('\n2) O que a página vê do pedido');
   const pub = T.pedidoPublico(pedido(), [], dias(3));
   ok('peça removida do pedido não aparece', pub.itens.map(i => i.titulo), ['Calça Pantalona', 'Calça Bolso Frontal']);
   ok('opções de troca sem a variante atual', pub.itens[0].opcoes_troca.map(o => o.titulo), ['Uva / M', 'Nude / G']);
+  // Camila #9677 (02/12/2026): queria só outro tamanho do Militar P, a lista começava no Preto e a troca saiu Preto P
+  const cam = pedido({ lineItems: { nodes: [{ id: 'gid://shopify/LineItem/9', title: 'Vestido Frente Única Curto', variantTitle: 'Militar / M',
+    quantity: 1, currentQuantity: 1, discountedUnitPriceAfterAllDiscountsSet: { shopMoney: { amount: '147.25' } }, variant: { id: 'v-mil-m' },
+    product: { variants: { nodes: [{ id: 'v-pre-p', title: 'Preto / P' }, { id: 'v-pre-m', title: 'Preto / M' }, { id: 'v-mil-p', title: 'Militar / P' }, { id: 'v-mil-m', title: 'Militar / M' }, { id: 'v-mil-g', title: 'Militar / G' }] } } }] } });
+  ok('troca: a mesma cor aparece primeiro', T.pedidoPublico(cam, [], dias(3)).itens[0].opcoes_troca.map(o => o.titulo), ['Militar / P', 'Militar / G', 'Preto / P', 'Preto / M']);
   ok('preço pago (com desconto do pedido)', pub.itens[0].valor_unit, 135.95);
   ok('sem e-mail, endereço nem nome completo', [pub.email, pub.shippingAddress, pub.primeiro_nome], [undefined, undefined, 'Lais']);
   const ja = T.pedidoPublico(pedido(), [{ itens: [{ line_id: 'gid://shopify/LineItem/2', qtd: 1 }] }], dias(3));
