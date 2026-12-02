@@ -33,12 +33,14 @@ console.log('\n1) Texto e telefone');
   ok('nunca falou: fora', dentroDaJanela(null, agora), false);
 }
 
-function cenario({ ultima, templateStatus, jaEnviado = false, outraPeca = false, continuidade = false, jaAberta = false, aberturas = null }) {
+function cenario({ ultima, templateStatus, jaEnviado = false, outraPeca = false, continuidade = false, jaAberta = false, aberturas = null, botao = false, botoes = [] }) {
   const chamadas = [];
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
     chamadas.push({ u, metodo: opts.method || 'GET', corpo: opts.body });
     if (u.includes('graphql.json')) return new Response(JSON.stringify({ data: { orders: { nodes: [{ name: '#9250', phone: null, shippingAddress: { firstName: 'Lais', name: 'Lais Jarilho', phone: '+55 11 98507-4682' }, customer: null }] } } }));
+    if (u.includes('msg_id=like.troca_botao_')) return new Response(JSON.stringify(botoes));
+    if (u.includes('/message_templates') && u.includes('postagem_pronta')) return new Response(JSON.stringify({ data: botao ? [{ name: 'postagem_pronta_v1', language: 'pt_BR', status: 'APPROVED', components: [{ type: 'BODY', text: 'Oii {{1}}, pedido nº {{2}} pronto.' }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Receber o número' }] }] }] : [] }));
     if (u.includes('msg_id=like.troca_abrir_')) return new Response(JSON.stringify(aberturas || (jaAberta ? [{ msg_id: 'troca_abrir_9250', created_at: new Date().toISOString() }] : [])));
     if (u.includes('msg_id=eq.')) return new Response(JSON.stringify(jaEnviado ? [{ msg_id: 'x', created_at: '2026-10-20T10:00:00Z' }] : []));
     if (u.includes('/message_templates') && u.includes('continuidade')) return new Response(JSON.stringify({ data: continuidade ? [{ name: 'continuidade_solicitacao_v1', language: 'pt_BR', status: 'APPROVED', components: [{ type: 'BODY', text: 'Olá, {{1}}! Estamos dando continuidade à sua solicitação: {{2}}.' }] }] : [] }));
@@ -81,6 +83,19 @@ console.log('\n2) Envio');
   const ch = cenario({ ultima: new Date(Date.now() - 40 * 3600e3).toISOString(), templateStatus: 'REJECTED', continuidade: true, jaAberta: true });
   const j = await chamar();
   ok('a mensagem de abrir a conversa vai uma vez só por pedido', [j.conversa_aberta, envios(ch).length], ['ja_pedida', 0]);
+}
+{
+  const ch = cenario({ ultima: new Date(Date.now() - 40 * 3600e3).toISOString(), templateStatus: 'REJECTED', continuidade: true, jaAberta: true, botao: true });
+  const j = await chamar();
+  const t = (envios(ch)[0] || {}).template || {};
+  ok('fora das 24 h: manda o modelo com botão Receber o número (02/12), mesmo se o continuidade já foi', [j.conversa_aberta, t.name, t.components && t.components[0].parameters.map(p => p.text)], [true, 'postagem_pronta_v1', ['Lais', '9250']]);
+  ok('modelo com botão não leva o número de postagem', /4665143571/.test(JSON.stringify(envios(ch))), false);
+  ok('grava no histórico da Vi o botão, com id próprio', ch.some(c => c.metodo === 'POST' && /troca_botao_9250/.test(c.corpo || '') && /Receber o número/.test(c.corpo || '')), true);
+}
+{
+  const ch = cenario({ ultima: new Date(Date.now() - 40 * 3600e3).toISOString(), templateStatus: 'REJECTED', continuidade: true, botao: true, botoes: [{ msg_id: 'troca_botao_9250', created_at: new Date().toISOString() }] });
+  const j = await chamar();
+  ok('botão mandado há menos de 3 dias: não repete nem cai no continuidade', [j.conversa_aberta, envios(ch).length], ['ja_pedida', 0]);
 }
 {
   const ch = cenario({ ultima: null, templateStatus: 'APPROVED' });

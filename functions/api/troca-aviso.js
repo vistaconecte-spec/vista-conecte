@@ -29,6 +29,11 @@ const API_VERSION = '2026-04';
 const SB_URL = 'https://hckzsblwyabmhzbjdjgx.supabase.co';
 export const TEMPLATE_TROCA = 'troca_autorizacao_postagem_v1';
 export const TEMPLATE_ABRIR = 'continuidade_solicitacao_v1'; // params nome, assunto (aprovado, utility)
+// 02/12/2026 (Bárbara: "preciso desse processo automático"): na conta 925 a Meta recusa TODO modelo que leva o número de
+// postagem, até como marketing (INCORRECT_CATEGORY, acha que é código de verificação). O "é só responder" do
+// continuidade pouca cliente responde (#9705, #9530, #9281 parados). Este leva um botão "Receber o número": um toque abre
+// a janela e o robô, que tenta de 15 em 15 min, manda o código. Params nome, número do pedido (sem #).
+export const TEMPLATE_BOTAO = 'postagem_pronta_v1';
 const JANELA_MS = 24 * 3600e3 - 15 * 60e3; // margem de 15 min antes de fechar
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -217,7 +222,24 @@ export async function onRequestPost({ env, request }) {
 // assunto (01/12/2026): devolução e crédito não são "troca" (Laís #9531 recebia "troca do pedido" numa devolução)
 export function assuntoAbertura(tipo, pedido) { return `${tipo === 'troca' ? 'troca' : 'devolução'} do pedido ${pedido}`; }
 async function abrirConversa(env, sbH, wa, nome, pedido, tipo = 'troca') {
-  const base = 'troca_abrir_' + String(pedido).replace(/\D/g, '');
+  // Primeiro o modelo com botão (conta própria de tentativas: quem só recebeu o "é só responder" recebe este também)
+  const num = String(pedido).replace(/\D/g, '');
+  const baseBotao = 'troca_botao_' + num;
+  const antB = await (await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens?msg_id=like.${baseBotao}*&select=msg_id,created_at&limit=20`, { headers: sbH })).json();
+  const idB = proximaAbertura(baseBotao, Array.isArray(antB) ? antB : []);
+  if (Array.isArray(antB) && antB.length && !idB) return 'ja_pedida';
+  if (idB) {
+    const s = await enviarModeloDaLoja(env, wa, TEMPLATE_BOTAO, [nome || 'cliente', num]);
+    if (!s.erro) {
+      await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens`, {
+        method: 'POST', headers: { ...sbH, Prefer: 'return=minimal' },
+        body: JSON.stringify({ msg_id: idB, wa_id: wa, role: 'assistant', texto: `${s.texto || ''}\n[contexto interno: mensagem automática com o botão "Receber o número", porque a autorização de postagem da ${assuntoAbertura(tipo, pedido)} já saiu e o WhatsApp não deixa mandar o número fora das 24 h. Quando ela tocar no botão ou responder, o número chega sozinho em poucos minutos numa mensagem da loja. Responda só que já está chegando; não invente nem repita número.]` }),
+      }).catch(() => {});
+      return true;
+    }
+    if (s.erro !== 'modelo') return false; // a Meta recusou o envio; o modelo antigo também seria recusado
+  }
+  const base = 'troca_abrir_' + num;
   const ant = await (await fetch(`${SB_URL}/rest/v1/wati_ia_mensagens?msg_id=like.${base}*&select=msg_id,created_at&limit=20`, { headers: sbH })).json();
   const id = proximaAbertura(base, Array.isArray(ant) ? ant : []);
   if (!id) return 'ja_pedida';
