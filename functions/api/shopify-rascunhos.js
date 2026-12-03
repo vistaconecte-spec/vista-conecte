@@ -59,10 +59,13 @@ export async function situacaoDosPedidos(store, token, ids, fetchFn = fetch) {
 
 export const rascunhoPago = r => !!(r.pedido && r.pedido.pago && !r.pedido.cancelado);
 
+// Pedido fechado pela Vi no WhatsApp (tag vi-whatsapp, desde 03/12/2026) não é venda da Marcelly: fica fora da comissão.
+export const ehPedidoDaVi = d => /(^|,)\s*vi-whatsapp\s*(,|$)/.test(String(d.tags || ''));
+
 export function montarLista(drafts, pedidos, desde, ate) {
   const noPeriodo = drafts.filter(d => {
     const c = String(d.created_at || '').slice(0, 10);
-    return c >= desde && c <= ate;
+    return c >= desde && c <= ate && !ehPedidoDaVi(d);
   });
   const ocultosZero = noPeriodo.filter(d => num(d.total_price) <= 0).length;
   const rascunhos = noPeriodo

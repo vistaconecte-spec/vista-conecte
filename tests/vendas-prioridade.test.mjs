@@ -43,6 +43,10 @@ console.log('\n1) Rascunho de R$ 0 e troca: fica fora da conta, mas a tela sabe 
   ok('o aberto nao tem pedido', r.rascunhos[0].pedido, null);
   ok('cliente sai do endereco quando nao ha cadastro', r.rascunhos[0].cliente, 'Ana');
   ok('mais novo primeiro', r.rascunhos[0].criado_em > r.rascunhos[1].criado_em, true);
+  // pedido que a Vi fechou no WhatsApp (tag vi-whatsapp, 03/12/2026) nao e venda da Marcelly
+  const comVi = [...drafts, { id: 5, name: '#D2900', created_at: '2026-09-12T09:00:00-03:00', status: 'completed', total_price: '180.00', order_id: 904, tags: 'vi-whatsapp', line_items: [] }];
+  ok('pedido da Vi fica fora da comissao', api.montarLista(comVi, pedidos, '2026-09-01', '2026-09-30').total, 747.75);
+  ok('tag parecida nao some', api.ehPedidoDaVi({ tags: 'vi-whatsapp-teste, outra' }), false);
 }
 
 console.log('\n2) A leitura da Shopify segue a paginacao e usa updated_at_min');
