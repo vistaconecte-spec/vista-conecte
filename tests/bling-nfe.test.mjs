@@ -45,7 +45,8 @@ ok('Bling com nota ligada', decidir(pedido({ notaFiscal: { id: 123 } }), order()
 ok('nota manual do MESMO pedido (numeroPedidoLoja)', motivos(pedido(), order(), [{ numero: '7619', situacao: 5, numeroPedidoLoja: '18950666223725' }]), ['já existe nota deste pedido: 7619']);
 ok('nota manual da cliente sem número do pedido → conferir', motivos(pedido(), order(), [{ numero: '7619', situacao: 6, numeroPedidoLoja: null }])[0].startsWith('já existe nota pra esta cliente'), true);
 ok('nota rejeitada bloqueia (vai ser corrigida)', decidir(pedido(), order(), [{ numero: '7619', situacao: 4 }]).emitir, false);
-ok('nota de OUTRO pedido da cliente também bloqueia (conferir)', decidir(pedido(), order(), [{ numero: '7619', situacao: 5, numeroPedidoLoja: '999' }]).emitir, false);
+ok('nota de OUTRO pedido da cliente não bloqueia (outra compra dela)', decidir(pedido(), order(), [{ numero: '7619', situacao: 5, numeroPedidoLoja: '999' }]).emitir, true);
+ok('nota de outro pedido + nota sem pedido ligado: bloqueia pela sem vínculo', decidir(pedido(), order(), [{ numero: '7619', situacao: 5, numeroPedidoLoja: '999' }, { numero: '7620', situacao: 5, numeroPedidoLoja: null }]).emitir, false);
 
 console.log('\nShopify');
 ok('não achou na Shopify', motivos(pedido(), null, []), ['pedido não encontrado na Shopify']);

@@ -51,7 +51,13 @@ export function decidir(pedido, order, notasCliente = []) {
   const valendo = notasCliente.filter(n => !NOTA_NAO_CONTA.has(n.situacao));
   const mesmaLoja = valendo.filter(n => n.numeroPedidoLoja && String(n.numeroPedidoLoja) === String(pedido.numeroLoja));
   if (mesmaLoja.length) motivos.push(`já existe nota deste pedido: ${mesmaLoja.map(n => n.numero).join(', ')}`);
-  else if (valendo.length) motivos.push(`já existe nota pra esta cliente depois da data do pedido: ${valendo.map(n => n.numero).join(', ')} (conferir à mão)`);
+  else {
+    // Nota ligada a OUTRO pedido da Shopify é de outra compra da mesma cliente, não duplicata (03/12/2026:
+    // #10005/#10006, #10031/#10073, #10076/#10077, #10141/#10142; antes #9876 e #9827). Só a nota SEM
+    // pedido ligado (feita à mão) fica pra conferir, porque pode ser a deste.
+    const semVinculo = valendo.filter(n => !n.numeroPedidoLoja);
+    if (semVinculo.length) motivos.push(`já existe nota pra esta cliente depois da data do pedido: ${semVinculo.map(n => n.numero).join(', ')} (conferir à mão)`);
+  }
 
   if (!order) {
     motivos.push('pedido não encontrado na Shopify');
