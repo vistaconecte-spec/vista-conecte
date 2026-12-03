@@ -13,7 +13,11 @@
 import { renovar } from './bling-renovar.mjs';
 
 const BASE = 'https://vistaconecte.pages.dev';
-const MAX_POR_RODADA = 40;
+// 150 e não 40 (03/12/2026): o teto de 40 era do Worker da Cloudflare (50 subrequisições), que nunca
+// foi usado; aqui é o GitHub, sem esse limite. Com 40 e os mais novos primeiro, na Black Friday entrava
+// mais de 40 pedido por rodada e os mais antigos iam ficando pra trás até sair da janela (42 sem nota,
+// de 26/11 a 01/12, achados pelo #10022).
+const MAX_POR_RODADA = 150;
 
 async function chamar(token, caminho, init = {}) {
   const r = await fetch(BASE + caminho, { ...init, headers: { 'X-VC-Token': token, ...(init.headers || {}) } });
@@ -25,13 +29,15 @@ async function chamar(token, caminho, init = {}) {
 export async function rodada(token) {
   const resultados = [];
   let erro_geral = null;
-  // 4 dias e não 2 (03/11/2026): sem rodada no fim de semana, pedido de sexta à tarde e de sábado ficava fora da
-  // janela de segunda e nunca ganhava nota (#9354, #9358, #9359, #9408, #9409). As travas impedem nota repetida.
-  const p = await chamar(token, '/api/bling-nfe?acao=pendentes&dias=4');
+  // 10 dias (03/12/2026; era 4, e 2 antes de 03/11): uma rodada que falha (429 do Bling na segunda 01/12)
+  // não pode deixar o sábado sair da janela pra sempre. As travas impedem nota repetida.
+  const p = await chamar(token, '/api/bling-nfe?acao=pendentes&dias=10');
   if (p.status !== 200 || !p.d || !Array.isArray(p.d.pedidos)) {
     erro_geral = 'pendentes: ' + ((p.d && p.d.erro) || p.status);
   } else {
-    for (const ped of p.d.pedidos.slice(0, MAX_POR_RODADA)) {
+    // Mais antigos primeiro: o pedido que espera há mais tempo está mais perto de ser enviado.
+    const fila = p.d.pedidos.slice().sort((x, y) => String(x.data).localeCompare(String(y.data)) || Number(x.numero) - Number(y.numero));
+    for (const ped of fila.slice(0, MAX_POR_RODADA)) {
       const e = await chamar(token, `/api/bling-nfe?acao=emitir&pedido=${ped.id}&confirmar=1`);
       const d = e.d || {};
       const r = d.resumo || {};

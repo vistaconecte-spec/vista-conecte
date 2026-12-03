@@ -131,6 +131,7 @@ ok('não preenche NCM já existente', completarNcmItens([{ descricao: 'Macacão 
 ok('nota pendente confere a Shopify de novo antes de enviar', f.includes("problemas.push('pedido cancelado na Shopify')") && f.includes('valor da nota'), true);
 ok('agendador segue quando o erro é de um pedido só (nota criada)', w.includes('!d.emitido && !d.nota)'), true);
 ok('PUT da nota manda desconto como número e código do item sem produto', f.includes('if (desconto > 0) corpo.desconto = desconto;') && f.includes('`SHP${l.variant_id}`'), true);
+ok('rodada: 10 dias, mais antigos primeiro, teto 150 (42 pedidos de 26/11 a 01/12 ficaram sem nota)', w.includes('acao=pendentes&dias=10') && w.includes('localeCompare(String(y.data))') && w.includes('MAX_POR_RODADA = 150'), true);
 ok('nenhum DELETE na API do Bling', /method: 'DELETE'/.test(f), false);
 
 console.log(`\n${total - falhas}/${total} ok`);
