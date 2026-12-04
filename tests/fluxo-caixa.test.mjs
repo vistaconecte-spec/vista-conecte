@@ -224,6 +224,16 @@ console.log('\n9) Baixa automática pelo Mercado Pago (Pix reais de novembro)');
   const desm = cx.cxCasarMp(insts.map(i => i.id === 'nubank@2026-11-27' ? Object.assign({}, i, { manual: true, pago: false }) : i), s.regras, itens);
   ok('desmarcado à mão não volta a ser pago', desm.insts.find(x => x.id === 'nubank@2026-11-27').pago, false);
   ok('nome com acento e maiúscula casa', cx.cxNorm('ÁLVARO Alves'), 'alvaro alves');
+  {
+    // 04/12/2026: Pix de R$ 360 pra Emanuela em 03/12 = 3 semanas da Manu (R$ 120)
+    const regras = { manu: { id: 'manu', freq: 'semanal', valor: 120, inicio: '2026-11-23', chaves: ['emanuela'], desc: 'Manu' } };
+    const im = cx.cxInstancias({ regras, estado: {} }, '2026-11-20', '2026-12-20');
+    const m = cx.cxCasarMp(im, regras, [{ id: 'em', d: '2026-12-03T14:58:00.000Z', n: 'Emanuela Vieira de Souza', v: 360, k: 'pix_trf_out' }]);
+    const pg = id => m.insts.find(x => x.id === id).pago;
+    ok('Pix de 3 semanas da Manu dá baixa nas 3 mais antigas', ['manu@2026-11-23', 'manu@2026-11-30', 'manu@2026-12-07', 'manu@2026-12-14'].map(pg), [true, true, true, false]);
+    const m2 = cx.cxCasarMp(im, regras, [{ id: 'em2', d: '2026-12-03T14:58:00.000Z', n: 'Emanuela Vieira de Souza', v: 300, k: 'pix_trf_out' }]);
+    ok('valor que não é múltiplo não dá baixa', m2.usados.has('em2'), false);
+  }
   ok('saldo desconta só o Pix depois do extrato (o de 23/11 já estava nele)', cx.cxSaldoCorrigido(11522.42, '2026-11-24T15:54:40.000Z', itens.slice(0, 2)), 6522.42);
   ok('compra no cartão não é descontada de novo (o extrato já vê)', cx.cxSaldoCorrigido(1000, '2026-12-01T00:00:00.000Z', [itens[7]]), 1000);
   ok('saldo sem referência fica igual', cx.cxSaldoCorrigido(100, null, itens), 100);

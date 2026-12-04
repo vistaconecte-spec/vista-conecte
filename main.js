@@ -5968,7 +5968,28 @@ function cxCasarMp(insts, regras, itens) {
       if (!r.estimado && Math.abs(it.v - i.valor) > Math.max(i.valor * 0.05, 30)) continue;
       if (!melhor || dist < melhor.dist) melhor = { i, dist };
     }
-    if (!melhor) continue;
+    if (!melhor) {
+      // Pix que paga várias semanas de uma vez (04/12/2026: R$ 360 pra Manu em 03/12 = 3 x R$ 120,
+      // e as semanas dela ficavam "atrasadas"). Valor fixo, múltiplo exato (2 a 6 vezes) do valor da
+      // regra: dá baixa nas k semanas mais antigas ainda em aberto, até 7 dias depois do Pix.
+      for (const rid of new Set(out.map(i => i.regra))) {
+        const r = (regras || {})[rid];
+        if (!r || r.estimado || r.freq !== 'semanal' || rid === 'nubank') continue; // Pix grande pra ela é gasto, não Nubank adiantado
+        const ch = cxChaves(r);
+        if (!ch.length || !ch.some(c => nome.includes(c))) continue;
+        const abertas = out.filter(i => i.regra === rid && !i.manual && !i.pago && !porInst.has(i.id) && i.valor > 0
+          && cxDiasEntre(i.data, data) <= 42 && cxDiasEntre(data, i.data) <= 7).sort((a, b) => a.data.localeCompare(b.data));
+        if (abertas.length < 2) continue;
+        const k = Math.round(it.v / abertas[0].valor);
+        if (k < 2 || k > 6 || k > abertas.length) continue;
+        const soma = abertas.slice(0, k).reduce((t, i) => t + i.valor, 0);
+        if (Math.abs(it.v - soma) > Math.max(soma * 0.05, 30)) continue;
+        for (const i of abertas.slice(0, k)) porInst.set(i.id, [Object.assign({}, it, { v: Math.round(it.v / k * 100) / 100, n: it.n + ' (1 de ' + k + ' semanas)' })]);
+        usados.add(it.id);
+        break;
+      }
+      continue;
+    }
     if (!porInst.has(melhor.i.id)) porInst.set(melhor.i.id, []);
     porInst.get(melhor.i.id).push(it);
     usados.add(it.id);
