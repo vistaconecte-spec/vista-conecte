@@ -389,17 +389,28 @@ async function lerModelosNuvem({ id, desde } = {}) {
   // no-store: sem isso o navegador pode servir uma resposta de minutos atrás. Era o
   // que truncava o histórico de versões (a lista velha voltava e as novas sumiam).
   const opts = { headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }, cache: 'no-store' };
+  // O Supabase devolve no MÁXIMO 1000 linhas por resposta, sem avisar. Em 04/12/2026 a
+  // tabela passou disso (820 linhas `bling-nfe:*`, registro das notas, que o painel nunca
+  // usa) e modelos inteiros sumiam da leitura: Macacão Amplo e Mini Saia apareciam sem
+  // nenhuma leva. Agora as notas ficam de fora e a leitura vem em páginas de 1000.
+  const PAGINA = 1000;
   const direto = id
     ? `${SUPABASE_URL}/rest/v1/vc_modelos?id=eq.${encodeURIComponent(id)}&select=id,dados,updated_at`
     : `${SUPABASE_URL}/rest/v1/vc_modelos?select=id,dados,updated_at&id=not.like.${encodeURIComponent(HIST_PREFIXO + '*')}`
+      + `&id=not.like.${encodeURIComponent('bling-nfe:*')}&order=id.asc`
       + (desde ? `&updated_at=gt.${encodeURIComponent(desde)}` : '');
   const reserva = '/api/modelos' + (id ? `?id=${encodeURIComponent(id)}` : (desde ? `?desde=${encodeURIComponent(desde)}` : ''));
   const tentar = async (url, o) => {
-    const res = await fetch(url, o);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const rows = await res.json();
-    if (!Array.isArray(rows)) throw new Error('resposta sem lista');
-    return rows;
+    const todas = [];
+    for (let offset = 0; ; offset += PAGINA) {
+      const u = id ? url : url + (url.includes('?') ? '&' : '?') + `limit=${PAGINA}&offset=${offset}`;
+      const res = await fetch(u, o);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const rows = await res.json();
+      if (!Array.isArray(rows)) throw new Error('resposta sem lista');
+      todas.push(...rows);
+      if (id || rows.length < PAGINA) return todas;
+    }
   };
   let erroDireto = '';
   try {

@@ -33,9 +33,17 @@ export async function onRequestGet(context) {
   if (id) {
     q.set('id', 'eq.' + id);
   } else {
+    // O Supabase corta em 1000 linhas por resposta. As notas do Bling (bling-nfe:*) não
+    // interessam ao painel e já eram 820 em 04/12/2026: ficam de fora. O main.js pede em
+    // páginas (limit/offset), na ordem de id, que não muda entre uma página e outra.
     q.set('id', 'not.like.hist:*');
+    q.append('id', 'not.like.bling-nfe:*');
     if (desde) q.set('updated_at', 'gt.' + desde);
-    q.set('order', 'updated_at.asc');
+    q.set('order', 'id.asc');
+    const limit = parseInt(url.searchParams.get('limit'), 10);
+    const offset = parseInt(url.searchParams.get('offset'), 10);
+    if (limit > 0) q.set('limit', String(Math.min(limit, 1000)));
+    if (offset > 0) q.set('offset', String(offset));
   }
   let res;
   try {
