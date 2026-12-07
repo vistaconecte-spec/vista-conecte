@@ -38,7 +38,7 @@ export async function rodada(token) {
     // Mais antigos primeiro: o pedido que espera há mais tempo está mais perto de ser enviado.
     const fila = p.d.pedidos.slice().sort((x, y) => String(x.data).localeCompare(String(y.data)) || Number(x.numero) - Number(y.numero));
     for (const ped of fila.slice(0, MAX_POR_RODADA)) {
-      const e = await chamar(token, `/api/bling-nfe?acao=emitir&pedido=${ped.id}&confirmar=1`);
+      const e = await chamar(token, `/api/bling-nfe?acao=emitir&pedido=${ped.id}&confirmar=1&refazer=1`);
       const d = e.d || {};
       const r = d.resumo || {};
       resultados.push({

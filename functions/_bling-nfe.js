@@ -193,9 +193,12 @@ export async function travar(env, idPedido, dados) {
 export async function travasExistentes(env, ids) {
   if (!ids.length) return new Set();
   const lista = ids.map(id => `"${docId(id)}"`).join(',');
-  const r = await fetch(`${SB_URL}/rest/v1/vc_modelos?id=in.(${encodeURIComponent(lista)})&select=id`, { headers: sbHeaders(env) });
+  const r = await fetch(`${SB_URL}/rest/v1/vc_modelos?id=in.(${encodeURIComponent(lista)})&select=id,dados`, { headers: sbHeaders(env) });
   if (!r.ok) throw new Error(`Supabase list ${r.status}`);
-  return new Set((await r.json()).map(x => x.id.replace('bling-nfe:', '')));
+  // 'falhou-ao-gerar' = o Bling recusou antes de criar a nota (429, fora do ar): volta pra fila, senão o
+  // pedido ficava "processado" pra sempre sem nota (#10315, 07/12/2026). O emitir confere de novo se já
+  // existe nota antes de tentar.
+  return new Set((await r.json()).filter(x => !(x.dados && x.dados.status === 'falhou-ao-gerar')).map(x => x.id.replace('bling-nfe:', '')));
 }
 
 // Resumo de cada rodada do agendador: doc bling-nfe-rodada:<AAAA-MM-DD> com a lista do dia.
