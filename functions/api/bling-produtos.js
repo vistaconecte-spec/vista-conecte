@@ -96,8 +96,10 @@ async function apagarCopia(env, q) {
     await esperar(PAUSA_MS);
     let saldo = null;
     try {
-      const s = (await bling(env, `/estoques/saldos?idsProdutos[]=${id}`, { token })).data;
-      saldo = Array.isArray(s) && s.length ? Number(s[0].saldoFisicoTotal || 0) + Number(s[0].saldoVirtualTotal || 0) : 0;
+      // /estoques/saldos dá 403 (o token não tem o escopo de estoque); a lista de produtos traz o saldo
+      const s = (await bling(env, `/produtos?pagina=1&limite=10&idsProdutos[]=${id}`, { token })).data;
+      const achou = Array.isArray(s) ? s.find(x => String(x.id) === id) : null;
+      saldo = achou ? Number((achou.estoque && achou.estoque.saldoVirtualTotal) || 0) : 'não veio na lista';
     } catch (e) { saldo = 'erro: ' + e.message; }
     const motivos = travasApagar(copia, fica, saldo);
     const base = { id, manter, nome: copia && copia.nome, saldo, motivos };
