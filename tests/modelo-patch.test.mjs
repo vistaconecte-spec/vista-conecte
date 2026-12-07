@@ -159,9 +159,9 @@ ok('mexer nas etiquetas de cor e o unico jeito de a lista da tela mandar',
 console.log('\n5) Os tres caminhos de gravacao passam pelo patch');
 ok('salvarModelo sobe mesclado', /subirModeloMesclado\(modeloAtual, data, tocado\)/.test(main), true);
 ok('salvarModelo nao manda mais o objeto inteiro direto', /\n  salvarNuvem\(modeloAtual, data\);/.test(main), false);
-ok('confirmarStatus sobe so o status', /subirModeloMesclado\(key, saved, \{ est: new Set\(\), prod: new Set\(\), prod2: new Set\(\), cfg: false, status: true, cores: false \}\)/.test(main), true);
+ok('confirmarStatus sobe so o status', /subirModeloMesclado\(key, saved, \{ est: new Set\(\), prod: new Set\(\), prod2: new Set\(\), prod3: new Set\(\), cfg: false, status: true, cores: false \}\)/.test(main), true);
 ok('os inputs dizem qual celula foi tocada',
-   ['marcarEstEditado(this)', 'marcarProdEditado(this)', 'marcarProd2Editado(this)'].every(f => main.includes(`oninput="${f}`)), true);
+   ['marcarEstEditado(this)', 'marcarProdEditado(this)', 'marcarProd2Editado(this)', 'marcarProd3Editado(this)'].every(f => main.includes(`oninput="${f}`)), true);
 ok('o retrato do tocado e tirado ANTES de zerar as flags',
    main.indexOf('const tocado = {') < main.indexOf('limparTocados();\n  estEditado  = false;'), true);
 

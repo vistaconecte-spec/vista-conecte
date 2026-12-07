@@ -85,14 +85,50 @@ console.log('\n4) As duas levas ocupadas, uma ainda comprando tecido → o que f
   ok('ninguém bloqueado', r.bloqueados, []);
 }
 
-console.log('\n4b) As duas levas já em corte/costura → aí sim fica de fora, e é avisado');
+console.log('\n4b) As duas levas já em corte/costura → a compra nova vai para a 3ª leva (07/12/2026)');
 {
+  // pedidos 0,1,3,1,0 · leva 1 (corte) 0,1,1,0,0 · leva 2 (costura) 0,0,1,0,0 → 3ª leva M1, G1
   const r = rodar(MOD, {
     saia:  { status: 'Em corte', prod: { Preto: [0,1,1,0,0] }, status2: 'Em costura', prod2: { Preto: [0,0,1,0,0] } },
     calca: {},
   });
+  const saia = r.levas.find(l => l.nome.includes('Saia'));
+  ok('a saia entra na 3ª leva, sem somar', [saia.leva, saia.soma], [3, false]);
+  ok('a 3ª leva desconta as levas 1 e 2', saia.prod, { Preto: [0,0,1,1,0] });
+  ok('ninguém bloqueado', r.bloqueados, []);
+}
+
+console.log('\n4d) As três levas em corte/costura → aí sim fica de fora, e é avisado');
+{
+  const r = rodar(MOD, {
+    saia:  { status: 'Em corte', prod: { Preto: [0,1,1,0,0] }, status2: 'Em costura', prod2: { Preto: [0,0,1,0,0] },
+             status3: 'Em corte', prod3: { Preto: [0,0,0,1,0] } },
+    calca: {},
+  });
   ok('só a calça entra', r.levas.map(l => l.nome), ['Calça Pantalona Moletom']);
   ok('a saia é listada como bloqueada', r.bloqueados, ['Mini Saia Canelada']);
+}
+
+console.log('\n4e) Três levas ocupadas, a 3ª ainda comprando tecido → soma na 3ª');
+{
+  const r = rodar(MOD, {
+    saia:  { status: 'Em corte', prod: { Preto: [0,1,1,0,0] }, status2: 'Em costura', prod2: { Preto: [0,0,1,0,0] },
+             status3: 'Comprando tecido', prod3: { Preto: [0,0,1,0,0] } },
+    calca: {},
+  });
+  const saia = r.levas.find(l => l.nome.includes('Saia'));
+  ok('soma na 3ª leva', [saia.leva, saia.soma, saia.total], [3, true, 1]);
+  ok('só o G que faltava é acrescentado', saia.add, { Preto: [0,0,0,1,0] });
+}
+
+console.log('\n4f) Leva 2 ainda comprando tecido: soma nela, não abre a 3ª');
+{
+  const r = rodar(MOD, {
+    saia:  { status: 'Em corte', prod: { Preto: [0,1,1,0,0] }, status2: 'Comprando tecido', prod2: { Preto: [0,0,1,0,0] } },
+    calca: {},
+  });
+  const saia = r.levas.find(l => l.nome.includes('Saia'));
+  ok('soma na 2ª leva', [saia.leva, saia.soma], [2, true]);
 }
 
 console.log('\n4c) Gravação da soma parte da grade da NUVEM, não da tela');

@@ -439,6 +439,32 @@
             </table>
           </div>
         </div>
+        <!-- 3ª LEVA DE PRODUÇÃO (07/12/2026): duas compras na mesma semana deixaram a leva 1 em corte e a 2ª em costura -->
+        <div id="leva3-vazio" style="margin-bottom:10px;display:none">
+          <button class="btn-outline" style="font-size:11px;padding:6px 14px;color:#0f766e;border-color:#0f766e" onclick="adicionarLeva3()"><i class="ti ti-plus"></i> Adicionar 3ª leva de produção</button>
+        </div>
+        <div class="prod-bar" id="leva3-bar" style="display:none;border-left:4px solid #0f766e">
+          <div class="prod-bar-left">
+            <div class="ctrl-g"><div class="ctrl-l" style="color:#0f766e">STATUS · 3ª LEVA</div><select id="prod3-status" onchange="marcarStatusEditado()"><option value="">— Sem status —</option><option>Comprando tecido</option><option>Em corte</option><option>Em costura</option></select></div>
+            <div class="ctrl-g"><div class="ctrl-l" style="color:#0f766e">PRAZO · 3ª LEVA</div><input type="date" id="prod3-prazo" onchange="marcarCfgEditado()"></div>
+            <div class="ctrl-g" id="prod3-entrega-g" style="display:none"><div class="ctrl-l" style="color:#0f766e">ENTREGA ELIZETE · 3ª LEVA</div><div id="prod3-entrega" style="padding:7px 0;font-weight:600"></div></div>
+          </div>
+        </div>
+        <div class="card" id="leva3-wrap" style="display:none;border:1px solid #0f766e33;margin-bottom:10px">
+          <div class="card-header card-header-tabela">
+            <div class="card-title"><i class="ti ti-needle-thread"></i> EM PRODUÇÃO — 3ª LEVA</div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <span id="prod3-updated" style="font-size:10px;font-weight:600;color:var(--text-sec)"></span>
+              <button class="btn-outline" style="font-size:10px;padding:3px 8px" onclick="recalcularProducao3()" title="Preenche a 3ª leva com o que está em A Produzir (Pedidos − Estoque − leva 1 − 2ª leva)"><i class="ti ti-refresh"></i> Atualizar</button>
+              <button class="btn-outline" style="font-size:10px;padding:3px 8px" onclick="gerarFicha(modeloAtual,3)" title="Ficha desta 3ª leva, para imprimir"><i class="ti ti-file-text"></i> Ficha</button>
+              <button class="btn-outline" style="font-size:10px;padding:3px 8px;color:#16a34a;border-color:#16a34a" onclick="transferirParaEstoque3()" title="Soma a 3ª leva ao Estoque e zera a leva"><i class="ti ti-package-import"></i> → Estoque</button>
+              <button class="btn-outline" style="font-size:10px;padding:3px 8px;color:#dc2626;border-color:#dc2626" onclick="removerLeva3()" title="Remove a 3ª leva deste modelo"><i class="ti ti-x"></i> Remover</button>
+            </div>
+          </div>
+          <table><thead id="prod3-thead"><tr><th>Cor</th><th>PP</th><th>P</th><th>M</th><th>G</th><th>GG</th><th>Tot</th></tr></thead>
+          <tbody id="prod3-tbody"></tbody>
+          <tfoot id="prod3-tfoot"><tr class="total-row"><td>Total</td><td id="p3-PP">0</td><td id="p3-P">0</td><td id="p3-M">0</td><td id="p3-G">0</td><td id="p3-GG">0</td><td id="p3-tot">0</td></tr></tfoot></table>
+        </div>
         <div class="card" id="card-economia-troca" style="border-left:3px solid #0d9488;display:none">
           <div class="card-header">
             <div class="card-title" style="color:#0d9488"><i class="ti ti-tag"></i> DÁ PRA NÃO PRODUZIR — TROCANDO A ETIQUETA</div>
@@ -1026,7 +1052,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026120402"></script>
+<script src="main.js?v=2026120701"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>

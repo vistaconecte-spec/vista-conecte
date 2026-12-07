@@ -233,9 +233,9 @@ function resumirDiferenca(velho, novo, key) {
   const SZ = (def && def.tamanhos) || ['PP','P','M','G','GG'];
   const rot = i => (def && def.tamanhoUnico) ? 'Único' : (SZ[i] || '?');
   const partes = [];
-  for (const campo of ['est', 'prod', 'prod2']) {
+  for (const campo of ['est', 'prod', 'prod2', 'prod3']) {
     const a = (velho && velho[campo]) || {}, b = (novo && novo[campo]) || {};
-    const nome = { est: 'estoque', prod: 'leva 1', prod2: 'leva 2' }[campo];
+    const nome = { est: 'estoque', prod: 'leva 1', prod2: 'leva 2', prod3: 'leva 3' }[campo];
     for (const cor of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const va = a[cor] || [], vb = b[cor] || [];
       const n = Math.max(va.length, vb.length, SZ.length);
@@ -245,7 +245,7 @@ function resumirDiferenca(velho, novo, key) {
       }
     }
   }
-  for (const campo of ['nome', 'tecido', 'consumo', 'preco', 'status', 'status2', 'prazo', 'obs', 'componentes']) {
+  for (const campo of ['nome', 'tecido', 'consumo', 'preco', 'status', 'status2', 'status3', 'prazo', 'obs', 'componentes']) {
     const a = velho ? velho[campo] : undefined, b = novo ? novo[campo] : undefined;
     if (JSON.stringify(a) !== JSON.stringify(b)) partes.push(`${campo}: ${JSON.stringify(a) ?? '—'} → ${JSON.stringify(b) ?? '—'}`);
   }
@@ -327,7 +327,7 @@ async function restaurarVersao(i, btn) {
   // Restaurar é uma escolha de agora: carimba as grades com a hora atual, senão a trava do
   // banco (trg_vc_modelos_grade_velha) recusa a grade antiga como se fosse tela velha.
   const agoraIso = new Date().toISOString();
-  ['est_at', 'prod_at', 'prod2_at'].forEach(c => { if (ver.d && c in ver.d) ver.d[c] = agoraIso; });
+  ['est_at', 'prod_at', 'prod2_at', 'prod3_at'].forEach(c => { if (ver.d && c in ver.d) ver.d[c] = agoraIso; });
   if (ver.d && typeof ver.d === 'object' && MODELOS[key]) {
     ver.d.updated_at = agoraIso;
     // Restaurar é decisão dela sobre a linha de AGORA: prova que leu a linha atual, senão a
@@ -698,6 +698,7 @@ function autoSave(ms = 800) {
 let estEditado  = false;
 let prodEditado = false;
 let prod2Editado = false; // 2ª leva de produção
+let prod3Editado = false; // 3ª leva de produção (07/12/2026)
 let cfgEditado  = false;
 let coresTocadas = false; // mexeu nas etiquetas de cor (só então a lista da tela manda na nuvem)
 // Ela mexeu no dropdown de status agora? É o que autoriza salvarModelo a tirar a etapa da
@@ -709,7 +710,7 @@ let _ultimoSaveTs = 0;
 const SYNC_CARENCIA_MS = 6000;
 function modeloAbertoProtegido(id) {
   return id === modeloAtual &&
-    (estEditado || prodEditado || prod2Editado || cfgEditado || (Date.now() - _ultimoSaveTs < SYNC_CARENCIA_MS));
+    (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado || (Date.now() - _ultimoSaveTs < SYNC_CARENCIA_MS));
 }
 
 // Gravações que a nuvem ainda NÃO confirmou (em voo ou que falharam nas 3 tentativas).
@@ -729,6 +730,7 @@ const _mesclagensPendentes = new Map(); // key -> { dom, tocado, desde }
 function juntarTocados(a, b) {
   return {
     est: new Set([...a.est, ...b.est]), prod: new Set([...a.prod, ...b.prod]), prod2: new Set([...a.prod2, ...b.prod2]),
+    prod3: new Set([...(a.prod3 || []), ...(b.prod3 || [])]),
     cfg: !!(a.cfg || b.cfg), status: !!(a.status || b.status), cores: !!(a.cores || b.cores),
   };
 }
@@ -847,15 +849,23 @@ function salvarLocalImediato() {
     if (tu) { prod2[r.dataset.cor] = [parseInt(r.querySelector('input')?.value) || 0, 0, 0, 0, 0]; }
     else     { prod2[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0); }
   });
+  // 3ª leva: mesma regra da 2ª
+  const prod3 = {};
+  document.querySelectorAll('#prod3-tbody tr').forEach(r => {
+    if (tu) { prod3[r.dataset.cor] = [parseInt(r.querySelector('input')?.value) || 0, 0, 0, 0, 0]; }
+    else     { prod3[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0); }
+  });
   const existente = loadLocal('vc:' + modeloAtual) || {};
   const agora = new Date().toISOString();
   saveLocal('vc:' + modeloAtual, {
     ...existente,
     est, prod,
     ...(Object.keys(prod2).length ? { prod2 } : {}),
+    ...(Object.keys(prod3).length ? { prod3 } : {}),
     est_at:     estEditado   ? agora : (existente.est_at   || null),
     prod_at:    prodEditado  ? agora : (existente.prod_at  || null),
     prod2_at:   prod2Editado ? agora : (existente.prod2_at || null),
+    prod3_at:   prod3Editado ? agora : (existente.prod3_at || null),
     updated_at: agora,
   });
   _ultimoSaveTs = Date.now();
@@ -887,18 +897,19 @@ function salvarManual() {
 // tinha acabado de mudar. Em 09 e 10/09/2026 o Cropped Canelado voltou ao valor velho 10
 // segundos depois de cada contagem, e o status do Macacão Amplo voltou de "Comprando
 // tecido". Agora cada aparelho sobe só o que a pessoa tocou nele (ver mesclarModelo).
-const _celulasTocadas = { est: new Set(), prod: new Set(), prod2: new Set() };
+const _celulasTocadas = { est: new Set(), prod: new Set(), prod2: new Set(), prod3: new Set() };
 function marcarCelulaTocada(grupo, inp) {
   const tr = (inp && inp.closest) ? inp.closest('tr') : null;
   if (!tr || !tr.dataset.cor) { _celulasTocadas[grupo].add('*'); return; } // sem célula: a grade toda
   const idx = Array.from(tr.querySelectorAll('input')).indexOf(inp);
   _celulasTocadas[grupo].add(tr.dataset.cor + '|' + (idx < 0 ? '*' : idx));
 }
-function limparTocados() { _celulasTocadas.est.clear(); _celulasTocadas.prod.clear(); _celulasTocadas.prod2.clear(); }
+function limparTocados() { _celulasTocadas.est.clear(); _celulasTocadas.prod.clear(); _celulasTocadas.prod2.clear(); _celulasTocadas.prod3.clear(); }
 
 function marcarEstEditado(inp)  { estEditado  = true; marcarCelulaTocada('est', inp); recalc(); salvarLocalImediato(); mostrarBtnSalvar(); autoSave(2000); }
 function marcarProdEditado(inp) { prodEditado = true; marcarCelulaTocada('prod', inp); salvarLocalImediato(); renderResumoProducao(); mostrarBtnSalvar(); autoSave(2000); }
 function marcarProd2Editado(inp){ prod2Editado = true; marcarCelulaTocada('prod2', inp); salvarLocalImediato(); renderResumoProducao(); mostrarBtnSalvar(); autoSave(2000); }
+function marcarProd3Editado(inp){ prod3Editado = true; marcarCelulaTocada('prod3', inp); salvarLocalImediato(); renderResumoProducao(); mostrarBtnSalvar(); autoSave(2000); }
 function marcarCfgEditado()  { cfgEditado  = true; mostrarBtnSalvar(); autoSave(); }
 
 // Status da leva (dropdown "Em corte"/"Em costura"): grava NA HORA, sem a espera de 800ms do
@@ -921,7 +932,7 @@ function marcarStatusEditado() {
 // o status escolhido ao valor antigo (01/09/2026). Quem redesenha sozinho chama ISTO. Render
 // direto só para o que vem de um clique dela, onde redesenhar é o efeito esperado.
 function renderModeloSeOcioso() {
-  if (estEditado || prodEditado || prod2Editado || cfgEditado) return;
+  if (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado) return;
   if (!MODELOS[modeloAtual]) return;
   renderModelo(modeloAtual);
 }
@@ -972,10 +983,11 @@ function mesclarModelo(nuvem, dom, tocado) {
   grade('est', tocado.est);
   grade('prod', tocado.prod);
   grade('prod2', tocado.prod2);
+  grade('prod3', tocado.prod3 || new Set());
   // `cores` e `leva2` ficam de fora de propósito: a lista de cores tem a regra acima, e a
   // 2ª leva é ligada/desligada por adicionarLeva2/removerLeva2, direto na nuvem.
-  const cfgCampos = ['nome', 'tecido', 'consumo', 'componentes', 'obs', 'preco', 'prazo', 'prazo2'];
-  const stCampos  = ['status', 'status_at', 'status2', 'status2_at'];
+  const cfgCampos = ['nome', 'tecido', 'consumo', 'componentes', 'obs', 'preco', 'prazo', 'prazo2', 'prazo3'];
+  const stCampos  = ['status', 'status_at', 'status2', 'status2_at', 'status3', 'status3_at'];
   if (tocado.cfg) cfgCampos.forEach(c => { if (c in dom) r[c] = dom[c]; });
   if (coresMandam) {
     r.cores = coresDom;
@@ -987,6 +999,7 @@ function mesclarModelo(nuvem, dom, tocado) {
   if (tocado.est.size)   r.est_at   = dom.est_at;
   if (tocado.prod.size)  r.prod_at  = dom.prod_at;
   if (tocado.prod2.size) r.prod2_at = dom.prod2_at;
+  if (tocado.prod3 && tocado.prod3.size) r.prod3_at = dom.prod3_at;
   r.updated_at = dom.updated_at || new Date().toISOString();
   return r;
 }
@@ -1020,7 +1033,7 @@ const MESCLA_VALIDADE_MS = 10 * 60 * 1000;
 function mesclagemVencida(desde, tocado, nuvem, agora = Date.now()) {
   if (!desde) return false; // gravação da hora, não da fila
   if (agora - desde > MESCLA_VALIDADE_MS) return true;
-  const gradeInteira = ['est', 'prod', 'prod2'].some(c => tocado[c] && tocado[c].has('*'));
+  const gradeInteira = ['est', 'prod', 'prod2', 'prod3'].some(c => tocado[c] && tocado[c].has('*'));
   const nuvemEm = Date.parse((nuvem && nuvem.updated_at) || '') || 0;
   return gradeInteira && nuvemEm > desde;
 }
@@ -1087,6 +1100,16 @@ function salvarModelo() {
       prod2[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0);
     }
   });
+  // 3ª leva: mesma regra da 2ª
+  const prod3 = {};
+  document.querySelectorAll('#prod3-tbody tr').forEach(r => {
+    if (tu) {
+      const v = parseInt(r.querySelector('input').value) || 0;
+      prod3[r.dataset.cor] = [v, 0, 0, 0, 0];
+    } else {
+      prod3[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0);
+    }
+  });
   const existente  = loadLocal('vc:' + modeloAtual) || {};
   // ── TRAVA DO STATUS ────────────────────────────────────────────────────────────────────
   // O status é o único campo desta tela que muda a ETAPA da leva, e o único que um redesenho
@@ -1106,6 +1129,8 @@ function salvarModelo() {
   const statusVal  = statusDoDOM('prod-status',  existente.status);
   const statusVal2 = statusDoDOM('prod2-status', existente.status2);
   const prod2Final = Object.keys(prod2).length ? prod2 : (existente.prod2 || null);
+  const statusVal3 = statusDoDOM('prod3-status', existente.status3);
+  const prod3Final = Object.keys(prod3).length ? prod3 : (existente.prod3 || null);
   const data = {
     est, prod,
     // ── 2ª leva (salva sempre que existir, para não perder no rebuild do JSON) ──
@@ -1119,6 +1144,21 @@ function salvarModelo() {
         ? (existente.status2 === statusVal2 && existente.status2_at ? existente.status2_at : new Date().toISOString())
         : null,
     } : {}),
+    // ── 3ª leva (07/12/2026), mesma regra da 2ª ──
+    ...(existente.leva3 || prod3Final ? {
+      leva3:      !!existente.leva3,
+      ...(prod3Final ? { prod3: prod3Final } : {}),
+      status3:    statusVal3,
+      prazo3:     document.getElementById('prod3-prazo')?.value || '',
+      prod3_at:   prod3Editado ? new Date().toISOString() : (existente.prod3_at || null),
+      status3_at: ['Comprando tecido', 'Em corte', 'Em costura', 'Prova piloto'].includes(statusVal3)
+        ? (existente.status3 === statusVal3 && existente.status3_at ? existente.status3_at : new Date().toISOString())
+        : null,
+    } : {}),
+    // Campos que esta tela não edita: salvar não pode apagá-los do local (a nuvem já não
+    // perdia, porque a mesclagem parte da linha da nuvem).
+    ...(existente.aprov3 ? { aprov3: existente.aprov3 } : {}),
+    ...(existente.entrega3 ? { entrega3: existente.entrega3, entrega3_ref: existente.entrega3_ref } : {}),
     preco:       parseFloat(document.getElementById('preco-m').value) || 0,
     status:      statusVal,
     prazo:       document.getElementById('prod-prazo').value,
@@ -1145,13 +1185,14 @@ function salvarModelo() {
   // vem da tela e o que vem da nuvem.
   const tocado = {
     est: new Set(_celulasTocadas.est), prod: new Set(_celulasTocadas.prod), prod2: new Set(_celulasTocadas.prod2),
+    prod3: new Set(_celulasTocadas.prod3),
     cfg: cfgEditado, status: statusTocado, cores: coresTocadas,
   };
   limparTocados();
   estEditado  = false;
   coresTocadas = false;
   prodEditado = false;
-  prod2Editado = false;
+  prod2Editado = false; prod3Editado = false;
   cfgEditado  = false;
   statusTocado = false; // a autorização vale para ESTE save, não para os próximos
   esconderBtnSalvar();
@@ -1253,11 +1294,11 @@ function buildSidebar() {
     // Salva edições pendentes antes de ir ao dashboard. `MODELOS[modeloAtual]` é obrigatório
     // (mesma guarda de abrirCorte/abrirCostura): sem ela, uma flag esquecida numa tela que não
     // é modelo faria salvarModelo gravar dado de modelo em cima de vc:__corte__ / __financeiro__.
-    if (MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || cfgEditado)) {
+    if (MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado)) {
       clearTimeout(saveTimer);
       salvarModelo();
     }
-    estEditado = false; prodEditado = false; prod2Editado = false; cfgEditado = false;
+    estEditado = false; prodEditado = false; prod2Editado = false; prod3Editado = false; cfgEditado = false;
     esconderBtnSalvar();
     modeloAtual = '__dashboard__';
     location.hash = ''; // limpa hash ao voltar ao início
@@ -1421,6 +1462,12 @@ function modeloLabelHtml(key) {
         const [c2, bg2, lb2] = BADGE2[status2];
         item.innerHTML += `&nbsp;<span style="font-size:9px;background:${bg2};color:${c2};border-radius:3px;padding:1px 5px;letter-spacing:0.04em;vertical-align:middle">${lb2}</span>`;
       }
+      // Badge da 3ª leva (07/12/2026): mesmas cores, com "3ª"
+      const status3 = saved.status3 || '';
+      if (BADGE2[status3]) {
+        const [c3, bg3, lb3] = BADGE2[status3];
+        item.innerHTML += `&nbsp;<span style="font-size:9px;background:${bg3};color:${c3};border-radius:3px;padding:1px 5px;letter-spacing:0.04em;vertical-align:middle">${lb3.replace('2ª', '3ª')}</span>`;
+      }
       return item.innerHTML;
 }
 
@@ -1549,10 +1596,10 @@ function confLiberada() { return sessionStorage.getItem('conf-ok') === '1'; }
 function abrirConfeccao(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   ((item) || document.getElementById('nav-confeccao'))?.classList.add('active');
-  if (MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || cfgEditado)) {
+  if (MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
-  estEditado = false; prodEditado = false; prod2Editado = false; cfgEditado = false; esconderBtnSalvar();
+  estEditado = false; prodEditado = false; prod2Editado = false; prod3Editado = false; cfgEditado = false; esconderBtnSalvar();
   modeloAtual = '__confeccao__';
   location.hash = 'confeccao';
   document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">CONFECÇÃO</span>';
@@ -7006,10 +7053,10 @@ function selectModel(el, key) {
   // Salva o modelo atual ANTES de trocar — evita que o timer dispare com DOM do modelo errado
   if (modeloAtual !== '__dashboard__' && modeloAtual !== key) {
     clearTimeout(saveTimer);
-    if (estEditado || prodEditado || prod2Editado || cfgEditado) salvarModelo(); // salva enquanto o DOM ainda é do modelo correto
+    if (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado) salvarModelo(); // salva enquanto o DOM ainda é do modelo correto
     estEditado  = false;
     prodEditado = false;
-    prod2Editado = false;
+    prod2Editado = false; prod3Editado = false;
     esconderBtnSalvar();
   }
 
@@ -7029,7 +7076,10 @@ function selectModel(el, key) {
 
 function confirmarStatus(key, novoStatus, leva) {
   const saved = loadLocal('vc:' + key) || {};
-  if (leva === 2) {
+  if (leva === 3) {
+    saved.status3    = novoStatus;
+    saved.status3_at = ['Em corte', 'Em costura', 'Prova piloto'].includes(novoStatus) ? new Date().toISOString() : null;
+  } else if (leva === 2) {
     saved.status2    = novoStatus;
     saved.status2_at = ['Em corte', 'Em costura', 'Prova piloto'].includes(novoStatus) ? new Date().toISOString() : null;
   } else {
@@ -7040,7 +7090,7 @@ function confirmarStatus(key, novoStatus, leva) {
   saveLocal('vc:' + key, saved);
   // Só o status sobe; o resto do modelo vem da nuvem. `saved` é o local deste aparelho e
   // pode estar velho: mandar ele inteiro era o que devolvia a contagem do outro aparelho.
-  subirModeloMesclado(key, saved, { est: new Set(), prod: new Set(), prod2: new Set(), cfg: false, status: true, cores: false }).catch(() => {});
+  subirModeloMesclado(key, saved, { est: new Set(), prod: new Set(), prod2: new Set(), prod3: new Set(), cfg: false, status: true, cores: false }).catch(() => {});
   buildSidebar();
   verificarAvisosStatus();
   // Tirar a leva de "Em costura" É a entrega: fecha o valor da rodada na hora, sem esperar
@@ -7048,7 +7098,7 @@ function confirmarStatus(key, novoStatus, leva) {
   cstFatSincronizar().catch(() => {});
   crtFatSincronizar().catch(() => {}); // idem para as levas que saíram do corte
   if (modeloAtual === key) {
-    const sel = document.getElementById(leva === 2 ? 'prod2-status' : 'prod-status');
+    const sel = document.getElementById(leva === 3 ? 'prod3-status' : leva === 2 ? 'prod2-status' : 'prod-status');
     if (sel) sel.value = novoStatus;
   }
 }
@@ -7121,6 +7171,7 @@ function verificarAvisosStatus() {
     const levas = [
       { status: saved.status,  at: saved.status_at,  leva: 1, prod: saved.prod },
       { status: saved.status2, at: saved.status2_at, leva: 2, prod: saved.prod2 },
+      { status: saved.status3, at: saved.status3_at, leva: 3, prod: saved.prod3 },
     ];
     for (const lv of levas) {
       const statusAt = lv.at ? new Date(lv.at).getTime() : null;
@@ -7134,7 +7185,7 @@ function verificarAvisosStatus() {
       const regrasAplicaveis = REGRAS.filter(r => r.status === lv.status && horas >= r.horasMin);
       if (regrasAplicaveis.length === 0) continue;
       const regra = regrasAplicaveis[regrasAplicaveis.length - 1]; // última = mais severa
-      avisos.push({ regra, nome: (saved.nome || def.nome) + (lv.leva === 2 ? ' (2ª leva)' : ''), horas, key, leva: lv.leva });
+      avisos.push({ regra, nome: (saved.nome || def.nome) + (lv.leva > 1 ? ` (${lv.leva}ª leva)` : ''), horas, key, leva: lv.leva });
     }
   }
 
@@ -7321,38 +7372,44 @@ function renderDashboard() {
       const tuD   = !!def.tamanhoUnico;
       const szLen = def.tamanhos?.length || 5;
       const det   = [];
-      const l1ok  = ETAPAS_DUP.includes(saved.status), l2ok = ETAPAS_DUP.includes(saved.status2);
-      if (!l1ok && !l2ok) continue;
+      // Levas 1, 2 e 3 (a 3ª desde 07/12/2026): campos com o número da leva no fim do nome
+      const LV = [1, 2, 3].map(n => {
+        const sf = n === 1 ? '' : String(n);
+        const st = saved['status' + sf];
+        return { n, st, at: saved['status' + sf + '_at'], prod: saved['prod' + sf],
+                 ok: ETAPAS_DUP.includes(st), compra: st === 'Comprando tecido',
+                 ap: aproveitamentoDaLeva(saved, n), sobra: 0 };
+      });
+      if (!LV.some(l => l.ok)) continue;
       // A sobra é atribuída a uma leva: primeiro à que ainda compra tecido (é a que o botão
       // consegue tirar), o resto à que já está em corte/costura. Sem isso a coluna "Leva"
       // listava as duas etapas e parecia que a sobra estava na compra quando estava no corte
       // (Bárbara, 16/09/2026: "por que consta item que está em comprando tecido?").
-      const c1 = saved.status === 'Comprando tecido', c2 = saved.status2 === 'Comprando tecido';
+      // Ordem: levas em compra da mais nova para a mais velha (3, 2, 1), depois as demais.
+      const ORDEM_SOBRA = [...LV].reverse().filter(l => l.compra).concat([...LV].reverse().filter(l => !l.compra));
       // Peça cortada além da ficha para aproveitar tecido (ela pediu) não é erro: abate da
       // sobra e vai para a linha "aproveitamento do corte" (05/10/2026).
-      const ap1 = aproveitamentoDaLeva(saved, 1), ap2 = aproveitamentoDaLeva(saved, 2);
-      let sobra = 0, sobra1 = 0, sobra2 = 0, aprov = 0;
+      let sobra = 0, aprov = 0;
       cores.forEach(cor => {
         const nrm = o => ((o || []).map(v => v || 0)).concat(new Array(szLen).fill(0)).slice(0, szLen);
         const ab = nrm(def.aberto[cor]), ev = nrm(saved.est && saved.est[cor]);
-        const p1 = nrm(l1ok && saved.prod && saved.prod[cor]), p2 = nrm(l2ok && saved.prod2 && saved.prod2[cor]);
-        const a1 = nrm(ap1 && ap1[cor]), a2 = nrm(ap2 && ap2[cor]);
+        const ps = LV.map(l => nrm(l.ok && l.prod && l.prod[cor]));
+        const as = LV.map(l => nrm(l.ap && l.ap[cor]));
         const som = a => a.reduce((x,y) => x+y, 0);
         let s = 0;
         (tuD ? [0] : ab.map((_, i) => i)).forEach(i => {
           const need = tuD ? Math.max(0, som(ab) - (ev[0]||0)) : Math.max(0, ab[i] - ev[i]);
-          const tem1 = tuD ? som(p1) : p1[i], tem2 = tuD ? som(p2) : p2[i];
-          const temAp = Math.min(tem1, tuD ? som(a1) : a1[i]) + Math.min(tem2, tuD ? som(a2) : a2[i]);
-          let si = Math.max(0, tem1 + tem2 - need);
+          const tem = ps.map(p => tuD ? som(p) : p[i]);
+          const temAp = tem.reduce((x, t, k) => x + Math.min(t, tuD ? som(as[k]) : as[k][i]), 0);
+          let si = Math.max(0, som(tem) - need);
           const ai = Math.min(si, temAp);
           aprov += ai;
           si -= ai;
           s += si;
-          // ordem: leva em compra primeiro (2ª, depois 1ª), depois as demais
-          for (const [ehCompra, n] of [[c2, 2], [c1, 1], [!c2, 2], [!c1, 1]]) {
-            if (!ehCompra || si <= 0) continue;
-            const cabe = Math.min(si, n === 1 ? tem1 : tem2);
-            if (n === 1) sobra1 += cabe; else sobra2 += cabe;
+          for (const l of ORDEM_SOBRA) {
+            if (si <= 0) break;
+            const cabe = Math.min(si, tem[l.n - 1]);
+            l.sobra += cabe;
             si -= cabe;
           }
         });
@@ -7360,9 +7417,9 @@ function renderDashboard() {
       });
       if (aprov > 0) aprovList.push({ nome: def.nome, n: aprov });
       if (sobra > 0) {
-        const levas = [sobra1 ? `${saved.status}${saved.status_at ? ' desde ' + dataCurta(saved.status_at) : ''} (${sobra1})` : null,
-                       sobra2 ? `2ª leva ${saved.status2}${saved.status2_at ? ' desde ' + dataCurta(saved.status2_at) : ''} (${sobra2})` : null]
-          .filter(Boolean).join(' · ');
+        const levas = LV.filter(l => l.sobra)
+          .map(l => `${l.n > 1 ? l.n + 'ª leva ' : ''}${l.st}${l.at ? ' desde ' + dataCurta(l.at) : ''} (${l.sobra})`)
+          .join(' · ');
         dupList.push({ key, nome: def.nome, sobra, det: det.join(' · '), levas });
       }
     }
@@ -7438,15 +7495,16 @@ function renderDashboard() {
       const saved = loadLocal('vc:' + key) || {};
       const cores = coresDoModelo(def, saved);
       // Cada leva entra como linha própria, com o próprio status
-      [{ prod: saved.prod, status: saved.status, leva2: false },
-       { prod: saved.prod2, status: saved.status2, leva2: true }].forEach(l => {
+      [{ prod: saved.prod, status: saved.status, leva2: false, n: 1 },
+       { prod: saved.prod2, status: saved.status2, leva2: true, n: 2 },
+       { prod: saved.prod3, status: saved.status3, leva2: true, n: 3 }].forEach(l => {
         if (!['Comprando tecido', 'Em corte', 'Em costura'].includes(l.status)) return;
         let totalProd = 0;
         cores.forEach(cor => {
           const pv = l.prod && l.prod[cor];
           if (pv) totalProd += pv.reduce((a,b) => (a||0)+(b||0), 0);
         });
-        if (totalProd > 0) prodList.push({ key, nome: def.nome, status: l.status, total: totalProd, leva2: l.leva2 });
+        if (totalProd > 0) prodList.push({ key, nome: def.nome, status: l.status, total: totalProd, leva2: l.leva2, n: l.n });
       });
     }
 
@@ -7467,7 +7525,7 @@ function renderDashboard() {
           <tbody>
             ${prodList.map(p => `
               <tr style="cursor:pointer" onclick="selectModel(null,'${p.key}')">
-                <td style="font-weight:600">${p.nome}${p.leva2 ? ' <span style="font-size:9px;background:rgba(124,58,237,0.12);color:#7C3AED;border-radius:3px;padding:1px 5px;vertical-align:middle">2ª LEVA</span>' : ''}</td>
+                <td style="font-weight:600">${p.nome}${p.leva2 ? ` <span style="font-size:9px;background:rgba(124,58,237,0.12);color:#7C3AED;border-radius:3px;padding:1px 5px;vertical-align:middle">${p.n || 2}ª LEVA</span>` : ''}</td>
                 <td style="text-align:center;font-size:11px;color:#0891b2;font-weight:600">${p.status}</td>
                 <td style="text-align:center;font-weight:700;color:#0891b2">${p.total}</td>
               </tr>`).join('')}
@@ -7501,8 +7559,9 @@ function renderDashboard() {
       // Cada leva com status "Comprando tecido" vira uma linha própria.
       // Leva 1 mantém o fallback Pedidos − Estoque; a 2ª leva só conta o que foi digitado.
       const levas = [];
-      if (saved.status  === 'Comprando tecido') levas.push({ prod: saved.prod,  fallback: true,  leva2: false });
-      if (saved.status2 === 'Comprando tecido') levas.push({ prod: saved.prod2, fallback: false, leva2: true });
+      if (saved.status  === 'Comprando tecido') levas.push({ prod: saved.prod,  fallback: true,  leva2: false, n: 1 });
+      if (saved.status2 === 'Comprando tecido') levas.push({ prod: saved.prod2, fallback: false, leva2: true,  n: 2 });
+      if (saved.status3 === 'Comprando tecido') levas.push({ prod: saved.prod3, fallback: false, leva2: true,  n: 3 });
       levas.forEach(l => {
         let totalPecas = 0;
         cores.forEach(cor => {
@@ -7510,16 +7569,16 @@ function renderDashboard() {
           if (pv) {
             totalPecas += pv.reduce((a,b) => a+b, 0);
           } else if (l.fallback) {
-            // Fallback da leva 1: Pedidos − Estoque − 2ª leva (não recompra o que a leva 2 já produz)
+            // Fallback da leva 1: Pedidos − Estoque − 2ª e 3ª levas (não recompra o que elas já produzem)
             const ab = def.aberto[cor] || [0,0,0,0,0];
             const ev = saved.est && saved.est[cor] || [0,0,0,0,0];
-            const p2 = saved.prod2 && saved.prod2[cor] || [];
+            const p2 = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [];
             totalPecas += calcFaltaLeva(ab, ev, p2, tuC);
           }
         });
         const metros = totalPecas * consumo;
         const custo  = metros * preco;
-        if (metros > 0) compraList.push({ key, nome: def.nome, tecido, pecas: totalPecas, metros, custo, preco, leva2: l.leva2 });
+        if (metros > 0) compraList.push({ key, nome: def.nome, tecido, pecas: totalPecas, metros, custo, preco, leva2: l.leva2, n: l.n });
       });
     }
 
@@ -7545,7 +7604,7 @@ function renderDashboard() {
           <tbody>
             ${compraList.map(c => `
               <tr style="cursor:pointer" onclick="selectModel(null,'${c.key}')">
-                <td style="font-weight:600">${c.nome}${c.leva2 ? ' <span style="font-size:9px;background:rgba(124,58,237,0.12);color:#7C3AED;border-radius:3px;padding:1px 5px;vertical-align:middle">2ª LEVA</span>' : ''}</td>
+                <td style="font-weight:600">${c.nome}${c.leva2 ? ` <span style="font-size:9px;background:rgba(124,58,237,0.12);color:#7C3AED;border-radius:3px;padding:1px 5px;vertical-align:middle">${c.n || 2}ª LEVA</span>` : ''}</td>
                 <td style="color:var(--text-sec)">${c.tecido}</td>
                 <td style="text-align:center;font-weight:700">${c.pecas}</td>
                 <td style="text-align:center;font-weight:600">${c.metros.toFixed(2)}m</td>
@@ -7592,6 +7651,12 @@ function renderDashboard() {
       if (saved.status2 === 'Comprando tecido') {
         cores.forEach(cor => {
           const pv = saved.prod2 && saved.prod2[cor];
+          if (pv) tot += pv.reduce((a,b) => a+b, 0);
+        });
+      }
+      if (saved.status3 === 'Comprando tecido') {
+        cores.forEach(cor => {
+          const pv = saved.prod3 && saved.prod3[cor];
           if (pv) tot += pv.reduce((a,b) => a+b, 0);
         });
       }
@@ -7736,6 +7801,7 @@ function producaoDaPeca(key, cor, tam) {
   const levas = [
     { prod: d.prod,  status: d.status,  nome: '1ª leva' },
     { prod: d.prod2, status: d.status2, nome: '2ª leva' },
+    { prod: d.prod3, status: d.status3, nome: '3ª leva' },
   ];
   let qtd = 0, etapas = [];
   levas.forEach(l => {
@@ -8288,7 +8354,8 @@ function comprandoTecidoConsolidado() {
     const saved = loadLocal('vc:' + key) || {};
     const l1 = saved.status  === 'Comprando tecido';
     const l2 = saved.status2 === 'Comprando tecido';
-    if (!l1 && !l2) continue;
+    const l3 = saved.status3 === 'Comprando tecido';
+    if (!l1 && !l2 && !l3) continue;
     const consumo = saved.consumo || def.consumo || 0;
     const tecido  = (saved.tecido || def.tecido || 'Não especificado').trim();
     const chave   = normalizarTecido(tecido);
@@ -8302,13 +8369,17 @@ function comprandoTecidoConsolidado() {
         else {
           const ab = def.aberto[cor] || [0,0,0,0,0];
           const ev = (saved.est && saved.est[cor]) || [0,0,0,0,0];
-          const p2 = (saved.prod2 && saved.prod2[cor]) || [];
+          const p2 = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [];
           pecas += calcFaltaLeva(ab, ev, p2, tu);
         }
       }
       if (l2) {
         const pv2 = saved.prod2 && saved.prod2[cor];
         if (pv2) pecas += pv2.reduce((a, b) => a + (b || 0), 0);
+      }
+      if (l3) {
+        const pv3 = saved.prod3 && saved.prod3[cor];
+        if (pv3) pecas += pv3.reduce((a, b) => a + (b || 0), 0);
       }
       if (pecas === 0) return;
       const c = grupos[chave].cores[cor] || (grupos[chave].cores[cor] = { pecas: 0, metros: 0, modelos: new Set() });
@@ -8428,7 +8499,8 @@ function levasEmCompraParaCorte() {
     const tu    = !!def.tamanhoUnico;
     const cores = coresDoModelo(def, saved);
     [{ n: 1, status: saved.status,  prod: saved.prod  },
-     { n: 2, status: saved.status2, prod: saved.prod2 }].forEach(l => {
+     { n: 2, status: saved.status2, prod: saved.prod2 },
+     { n: 3, status: saved.status3, prod: saved.prod3 }].forEach(l => {
       if (l.status !== 'Comprando tecido') return;
       const prod = {};
       let total = 0;
@@ -8441,7 +8513,7 @@ function levasEmCompraParaCorte() {
           : (l.n === 1
               ? necessidadeLeva(def.aberto[cor] || [0,0,0,0,0],
                                 (saved.est   && saved.est[cor])   || [0,0,0,0,0],
-                                (saved.prod2 && saved.prod2[cor]) || [], tu, SZ.length)
+                                prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [], tu, SZ.length)
               : null);
         if (!arr) return;
         const t = arr.reduce((a, b) => a + b, 0);
@@ -8466,7 +8538,7 @@ async function mandarTudoParaCorte() {
   const levas = levasEmCompraParaCorte();
   if (!levas.length) { alert('Nenhuma leva com tecido em compra para mandar ao corte.'); return; }
   const totalPecas = levas.reduce((s, l) => s + l.total, 0);
-  const lista = levas.map(l => `• ${l.nome}${l.leva === 2 ? ' (2ª leva)' : ''} — ${l.total} peças`).join('\n');
+  const lista = levas.map(l => `• ${l.nome}${l.leva > 1 ? ` (${l.leva}ª leva)` : ''} — ${l.total} peças`).join('\n');
   if (!confirm(`Mandar ${levas.length} leva${levas.length > 1 ? 's' : ''} para o corte — ${totalPecas} peças?\n\n${lista}\n\nO status muda de "Comprando tecido" para "Em corte" e as fichas aparecem na aba CORTE.`)) return;
 
   const agora = new Date().toISOString();
@@ -8480,7 +8552,10 @@ async function mandarTudoParaCorte() {
       ls.forEach(l => {
         // Carimbo de entrada no corte: MESMA regra de confirmarStatus e salvarModelo — é o
         // `ref` que separa uma rodada da outra no faturamento do corte e da costura.
-        if (l.leva === 2) {
+        if (l.leva === 3) {
+          saved.status3 = 'Em corte'; saved.status3_at = agora;
+          if (l.congelar) saved.prod3 = { ...(saved.prod3 || {}), ...l.prod };
+        } else if (l.leva === 2) {
           saved.status2 = 'Em corte'; saved.status2_at = agora;
           if (l.congelar) saved.prod2 = { ...(saved.prod2 || {}), ...l.prod };
         } else {
@@ -8488,7 +8563,7 @@ async function mandarTudoParaCorte() {
           if (l.congelar) saved.prod = { ...(saved.prod || {}), ...l.prod };
         }
         if (modeloAtual === key) {
-          const sel = document.getElementById(l.leva === 2 ? 'prod2-status' : 'prod-status');
+          const sel = document.getElementById(l.leva === 3 ? 'prod3-status' : l.leva === 2 ? 'prod2-status' : 'prod-status');
           if (sel) sel.value = 'Em corte';
         }
       });
@@ -8515,9 +8590,10 @@ async function mandarTudoParaCorte() {
 // ou depois do status_at e a leva ainda em corte/costura. Leva nova tem status_at mais novo
 // e ignora o aproveitamento velho sem ninguém precisar apagar nada.
 function aproveitamentoDaLeva(saved, leva) {
-  const ap = leva === 2 ? saved.aprov2 : saved.aprov;
-  const st = leva === 2 ? saved.status2 : saved.status;
-  const at = leva === 2 ? saved.status2_at : saved.status_at;
+  const sf = leva > 1 ? String(leva) : ''; // 3ª leva desde 07/12/2026
+  const ap = saved['aprov' + sf];
+  const st = saved['status' + sf];
+  const at = saved['status' + sf + '_at'];
   if (!ap || !ap.cores || !ap.at || !at) return null;
   if (!['Em corte', 'Em costura'].includes(st)) return null;
   if (Date.parse(ap.at) < Date.parse(at) - 1000) return null;
@@ -8531,32 +8607,36 @@ function aproveitamentoDaLeva(saved, leva) {
 // o tecido já foi cortado. Sobra por tamanho = (leva 1 + leva 2 em etapa) − max(0, pedidos
 // − estoque); sai primeiro da leva 2 em compra, depois da leva 1 em compra, nunca mais do
 // que cada uma tem. Devolve null quando não há o que tirar.
+// 3ª leva (07/12/2026): entra na soma e é a primeira de onde a sobra sai (3, 2, 1).
 function sobrasNaCompra(saved, def) {
   const ETAPAS = ['Comprando tecido', 'Em corte', 'Em costura'];
-  const l1ok = ETAPAS.includes(saved.status), l2ok = ETAPAS.includes(saved.status2);
-  const c1 = saved.status === 'Comprando tecido', c2 = saved.status2 === 'Comprando tecido';
-  if (!c1 && !c2) return null;
+  const l1ok = ETAPAS.includes(saved.status), l2ok = ETAPAS.includes(saved.status2), l3ok = ETAPAS.includes(saved.status3);
+  const c1 = saved.status === 'Comprando tecido', c2 = saved.status2 === 'Comprando tecido', c3 = saved.status3 === 'Comprando tecido';
+  if (!c1 && !c2 && !c3) return null;
   const tu  = !!def.tamanhoUnico;
   const n   = def.tamanhos?.length || 5;
   const nrm = o => ((o || []).map(v => v || 0)).concat(new Array(n).fill(0)).slice(0, n);
   const som = a => a.reduce((x, y) => x + y, 0);
-  const tira1 = {}, tira2 = {};
+  const tira1 = {}, tira2 = {}, tira3 = {};
   let total = 0;
   coresDoModelo(def, saved).forEach(cor => {
     const ab = nrm(def.aberto && def.aberto[cor]), ev = nrm(saved.est && saved.est[cor]);
     const p1 = nrm(l1ok && saved.prod && saved.prod[cor]), p2 = nrm(l2ok && saved.prod2 && saved.prod2[cor]);
-    const t1 = new Array(n).fill(0), t2 = new Array(n).fill(0);
+    const p3 = nrm(l3ok && saved.prod3 && saved.prod3[cor]);
+    const t1 = new Array(n).fill(0), t2 = new Array(n).fill(0), t3 = new Array(n).fill(0);
     (tu ? [0] : ab.map((_, i) => i)).forEach(i => {
       const need = tu ? Math.max(0, som(ab) - ev[0]) : Math.max(0, ab[i] - ev[i]);
-      const tem1 = tu ? som(p1) : p1[i], tem2 = tu ? som(p2) : p2[i];
-      let s = Math.max(0, tem1 + tem2 - need);
+      const tem1 = tu ? som(p1) : p1[i], tem2 = tu ? som(p2) : p2[i], tem3 = tu ? som(p3) : p3[i];
+      let s = Math.max(0, tem1 + tem2 + tem3 - need);
+      if (c3) { t3[i] = Math.min(s, tem3); s -= t3[i]; }
       if (c2) { t2[i] = Math.min(s, tem2); s -= t2[i]; }
       if (c1) { t1[i] = Math.min(s, tem1); s -= t1[i]; }
     });
     if (som(t1)) { tira1[cor] = t1; total += som(t1); }
     if (som(t2)) { tira2[cor] = t2; total += som(t2); }
+    if (som(t3)) { tira3[cor] = t3; total += som(t3); }
   });
-  return total ? { tira1, tira2, total } : null;
+  return total ? { tira1, tira2, tira3, total } : null;
 }
 
 // Botão do card PRODUÇÃO ACIMA DO NECESSÁRIO. Lê a nuvem modelo a modelo e reconta lá
@@ -8588,6 +8668,7 @@ async function tirarSobraDaCompra() {
     const def = MODELOS[it.key], p = [];
     if (Object.keys(it.tira1).length) p.push(`leva 1: ${descr(def, it.tira1)}`);
     if (Object.keys(it.tira2).length) p.push(`2ª leva: ${descr(def, it.tira2)}`);
+    if (Object.keys(it.tira3 || {}).length) p.push(`3ª leva: ${descr(def, it.tira3)}`);
     return `• ${it.nome} — ${it.total} ${it.total === 1 ? 'peça' : 'peças'} (${p.join(' · ')})`;
   }).join('\n');
   const total = itens.reduce((s, it) => s + it.total, 0);
@@ -8611,10 +8692,13 @@ async function tirarSobraDaCompra() {
       };
       if (Object.keys(s.tira1).length && aplicar('prod',  s.tira1)) { saved.status  = ''; saved.status_at  = null; }
       if (Object.keys(s.tira2).length && aplicar('prod2', s.tira2)) { saved.status2 = ''; saved.status2_at = null; }
+      if (Object.keys(s.tira3).length && aplicar('prod3', s.tira3)) { saved.status3 = ''; saved.status3_at = null; }
       if (modeloAtual === it.key) {
         const s1 = document.getElementById('prod-status'),  s2 = document.getElementById('prod2-status');
+        const s3 = document.getElementById('prod3-status');
         if (s1) s1.value = saved.status  || '';
         if (s2) s2.value = saved.status2 || '';
+        if (s3) s3.value = saved.status3 || '';
       }
     }, { silencioso: true }).catch(() => null);
     if (!ok) erros++;
@@ -8632,9 +8716,9 @@ async function tirarSobraDaCompra() {
 // o tecido de todos é comprado numa ida só, a transferência também é uma só: cada modelo
 // urgente ganha uma leva com o que falta e o status "Comprando tecido".
 //
-// Qual leva recebe: a leva 1, se ela não estiver em produção; senão a 2ª leva, se estiver
-// livre. Modelo com AS DUAS levas já em produção fica de fora (não existe 3ª leva) e é
-// listado no aviso — ali a dona decide o que fazer com a leva que já está rodando.
+// Qual leva recebe: a primeira livre entre leva 1, 2ª e 3ª (a 3ª existe desde 07/12/2026).
+// Modelo com AS TRÊS levas já em produção fica de fora e é listado no aviso — ali a dona
+// decide o que fazer com a leva que já está rodando.
 //
 // A quantidade gravada é a necessidade da leva escolhida (Pedidos − Estoque − OUTRA leva),
 // a mesma conta do botão "Recalcular" de dentro do modelo: o que a outra leva já cobre não
@@ -8666,28 +8750,36 @@ function urgentesParaProducao() {
     // desde 07/10 e zero peças. Reaproveitar não cobra nada: o faturamento da costura e do
     // corte ignora leva sem peças (cstLevasDe).
     const temPecas = p => Object.values(p || {}).some(arr => (arr || []).some(v => v > 0));
-    const ocupada1 = EM_PRODUCAO.includes(saved.status)  && temPecas(saved.prod);
-    const ocupada2 = EM_PRODUCAO.includes(saved.status2) && temPecas(saved.prod2);
-    let n = !ocupada1 ? 1 : !ocupada2 ? 2 : 0;
-    // As duas levas ocupadas, mas uma ainda comprando tecido: o tecido não foi cortado,
-    // então essa leva pode crescer (15/09/2026 — a dona clicava e só recebia o aviso de
-    // bloqueio, com Macacão, Macaquinho e Vestido FU Curto faltando 1 ou 2 peças cada).
-    // Só bloqueia quando as duas já passaram para corte/costura.
+    // 3ª leva desde 07/12/2026: duas compras na mesma semana deixavam a leva 1 em corte e a
+    // 2ª em costura, e a compra nova não tinha onde entrar.
+    const GRADE  = { 1: saved.prod,   2: saved.prod2,   3: saved.prod3 };
+    const STATUS = { 1: saved.status, 2: saved.status2, 3: saved.status3 };
+    const ocupada = k => EM_PRODUCAO.includes(STATUS[k]) && temPecas(GRADE[k]);
+    // Ordem de escolha (a de antes da 3ª leva continua valendo, a 3ª é o último recurso):
+    //   1. leva 1 ou 2 livre;
+    //   2. as duas ocupadas, mas uma ainda comprando tecido: o tecido não foi cortado, então
+    //      essa leva pode crescer (15/09/2026 — a dona clicava e só recebia o aviso de
+    //      bloqueio, com Macacão, Macaquinho e Vestido FU Curto faltando 1 ou 2 peças cada);
+    //   3. a 3ª leva, livre, ou somando se ela ainda compra tecido.
+    // Só bloqueia quando as três já passaram para corte/costura.
+    let n = [1, 2].find(k => !ocupada(k)) || 0;
     let soma = false;
     if (!n) {
-      if      (saved.status2 === 'Comprando tecido') { n = 2; soma = true; }
-      else if (saved.status  === 'Comprando tecido') { n = 1; soma = true; }
+      n = [2, 1].find(k => STATUS[k] === 'Comprando tecido') || 0;
+      soma = !!n;
     }
+    if (!n && !ocupada(3)) n = 3;
+    else if (!n && STATUS[3] === 'Comprando tecido') { n = 3; soma = true; }
     if (!n) { bloqueados.push(nome); continue; }
 
-    // Necessidade da leva que vai receber, descontando o que a outra leva já produz
+    // Necessidade da leva que vai receber, descontando o que as outras levas já produzem
     // (e, quando é soma, o que esta própria leva já tem — só o que falta entra).
-    const outraProd = n === 1 ? saved.prod2 : saved.prod;
-    const estaProd  = n === 1 ? saved.prod  : saved.prod2;
+    const outras   = [1, 2, 3].filter(k => k !== n);
+    const estaProd = GRADE[n];
     const prod = {}, add = {};
     let total = 0;
     cores.forEach(cor => {
-      const outra = nrm(outraProd && outraProd[cor]);
+      const outra = outras.map(k => nrm(GRADE[k] && GRADE[k][cor])).reduce((a, b) => a.map((v, i) => v + b[i]));
       const esta  = soma ? nrm(estaProd && estaProd[cor]) : nrm([]);
       const arr = necessidadeLeva(nrm(def.aberto && def.aberto[cor]),
                                   nrm(saved.est && saved.est[cor]),
@@ -8719,17 +8811,17 @@ async function mandarUrgentesParaProducao() {
   }
   const { levas, bloqueados } = urgentesParaProducao();
   const fora = bloqueados.length
-    ? `\n\nFicam de fora (as duas levas já estão em produção): ${bloqueados.join(', ')}.`
+    ? `\n\nFicam de fora (as três levas já estão em produção): ${bloqueados.join(', ')}.`
     : '';
   if (!levas.length) {
     alert(bloqueados.length
-      ? 'Nenhum modelo urgente pode receber leva nova — as duas levas já estão em produção em: '
+      ? 'Nenhum modelo urgente pode receber leva nova — as três levas já estão em produção em: '
         + bloqueados.join(', ') + '.'
       : 'Nenhuma peça urgente para mandar à produção.');
     return;
   }
   const totalPecas = levas.reduce((s, l) => s + l.total, 0);
-  const lista = levas.map(l => `• ${l.nome}${l.soma ? ` (soma na ${l.leva === 2 ? '2ª' : '1ª'} leva, que ainda compra tecido)` : l.leva === 2 ? ' (2ª leva)' : ''} — ${l.total} peças`).join('\n');
+  const lista = levas.map(l => `• ${l.nome}${l.soma ? ` (soma na ${l.leva}ª leva, que ainda compra tecido)` : l.leva > 1 ? ` (${l.leva}ª leva)` : ''} — ${l.total} peças`).join('\n');
   if (!confirm(`Mandar ${levas.length} modelo${levas.length > 1 ? 's' : ''} para produção — ${totalPecas} peças?\n\n${lista}\n\n`
     + 'As quantidades entram na leva e o status vira "Comprando tecido" — os modelos passam a aparecer '
     + 'no card COMPRANDO TECIDO e na Ficha de Compra.' + fora)) return;
@@ -8741,14 +8833,20 @@ async function mandarUrgentesParaProducao() {
     const ok = await gravarModeloNaNuvem(l.key, saved => {
       // Soma em cima do que a NUVEM tem na leva (não do que a tela tinha): outro aparelho
       // pode ter mexido na grade desde que o card foi desenhado.
-      const campo = l.leva === 2 ? 'prod2' : 'prod';
+      const campo = l.leva === 3 ? 'prod3' : l.leva === 2 ? 'prod2' : 'prod';
       const grade = { ...(saved[campo] || {}) };
       for (const cor of Object.keys(l.prod)) {
         grade[cor] = l.soma
           ? l.add[cor].map((v, i) => v + ((grade[cor] && grade[cor][i]) || 0))
           : l.prod[cor];
       }
-      if (l.leva === 2) {
+      if (l.leva === 3) {
+        saved.leva3      = true; // sem isso a 3ª leva nem aparece na tela do modelo
+        saved.prod3      = grade;
+        saved.prod3_at   = agora;
+        saved.status3    = 'Comprando tecido';
+        if (!l.soma) saved.status3_at = agora;
+      } else if (l.leva === 2) {
         saved.leva2      = true; // sem isso a 2ª leva nem aparece na tela do modelo
         saved.prod2      = grade;
         saved.prod2_at   = agora;
@@ -8761,7 +8859,7 @@ async function mandarUrgentesParaProducao() {
         if (!l.soma) saved.status_at = agora;
       }
       if (modeloAtual === l.key) {
-        const sel = document.getElementById(l.leva === 2 ? 'prod2-status' : 'prod-status');
+        const sel = document.getElementById(l.leva === 3 ? 'prod3-status' : l.leva === 2 ? 'prod2-status' : 'prod-status');
         if (sel) sel.value = 'Comprando tecido';
       }
     }, { silencioso: true }).catch(() => null);
@@ -8777,10 +8875,10 @@ async function mandarUrgentesParaProducao() {
 function abrirCorte(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (modeloAtual !== '__dashboard__' && MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || cfgEditado)) {
+  if (modeloAtual !== '__dashboard__' && MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
-  estEditado = false; prodEditado = false; prod2Editado = false; cfgEditado = false; esconderBtnSalvar();
+  estEditado = false; prodEditado = false; prod2Editado = false; prod3Editado = false; cfgEditado = false; esconderBtnSalvar();
   modeloAtual = '__corte__';
   location.hash = 'corte';
   document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">CORTE</span>';
@@ -8853,7 +8951,8 @@ function renderCorte() {
     const saved = loadLocal('vc:' + key) || {};
     const SZ = tamanhosDe(def);
     [{ prod: saved.prod,  status: saved.status,  at: saved.status_at,  prazo: saved.prazo,  n: 1 },
-     { prod: saved.prod2, status: saved.status2, at: saved.status2_at, prazo: saved.prazo2, n: 2 }].forEach(l => {
+     { prod: saved.prod2, status: saved.status2, at: saved.status2_at, prazo: saved.prazo2, n: 2 },
+     { prod: saved.prod3, status: saved.status3, at: saved.status3_at, prazo: saved.prazo3, n: 3 }].forEach(l => {
       if (l.status !== 'Em corte' || !l.prod) return;
       const linhas = [];
       let total = 0;
@@ -9036,7 +9135,8 @@ function cstLevasDe(statusAlvo) {
     const saved = loadLocal('vc:' + key) || {};
     const SZ = tamanhosDe(def);
     [{ prod: saved.prod,  status: saved.status,  at: saved.status_at,  prazo: saved.prazo,  n: 1 },
-     { prod: saved.prod2, status: saved.status2, at: saved.status2_at, prazo: saved.prazo2, n: 2 }].forEach(l => {
+     { prod: saved.prod2, status: saved.status2, at: saved.status2_at, prazo: saved.prazo2, n: 2 },
+     { prod: saved.prod3, status: saved.status3, at: saved.status3_at, prazo: saved.prazo3, n: 3 }].forEach(l => {
       if (l.status !== statusAlvo || !l.prod) return;
       const linhas = [];
       let total = 0;
@@ -9068,7 +9168,7 @@ function cstLevasDe(statusAlvo) {
 // maior que 5 (G1, calçado 34-40): lá o `map` sobre um estoque de 5 posições descartava em
 // silêncio o que passasse disso.
 function levaParaEstoque(saved, cores, qual, nTam) {
-  const prod = (qual === 2 ? saved.prod2 : saved.prod) || {};
+  const prod = (qual === 3 ? saved.prod3 : qual === 2 ? saved.prod2 : saved.prod) || {};
   if (!saved.est) saved.est = {};
   let total = 0;
   cores.forEach(cor => {
@@ -9100,7 +9200,7 @@ async function mandarTudoParaEstoque() {
   const levas = cstLevasDe('Em costura');
   if (!levas.length) { alert('Nenhuma ficha em costura para mandar ao estoque.'); return; }
   const totalPecas = levas.reduce((s, l) => s + l.total, 0);
-  const lista = levas.map(l => `• ${l.nome}${l.leva === 2 ? ' (2ª leva)' : ''} — ${l.total} peças`).join('\n');
+  const lista = levas.map(l => `• ${l.nome}${l.leva > 1 ? ` (${l.leva}ª leva)` : ''} — ${l.total} peças`).join('\n');
   if (!confirm(`Mandar ${levas.length} ficha${levas.length > 1 ? 's' : ''} da costura para o estoque — ${totalPecas} peças?\n\n${lista}\n\nAs peças entram no ESTOQUE, a leva é zerada e sai de "Em costura" (entra como paga no faturamento da costura, porque o acerto é na entrega).`)) return;
 
   const porModelo = {};
@@ -9117,10 +9217,11 @@ async function mandarTudoParaEstoque() {
         levaParaEstoque(saved, cores, l.leva, nTam);
         // Fim da rodada: sem status e sem carimbo, igual ao que salvarModelo grava quando a
         // dona escolhe "— Sem status —" no dropdown.
-        if (l.leva === 2) { saved.status2 = ''; saved.status2_at = null; saved.prod2_at = agora; }
-        else              { saved.status  = ''; saved.status_at  = null; saved.prod_at  = agora; }
+        if (l.leva === 3)      { saved.status3 = ''; saved.status3_at = null; saved.prod3_at = agora; }
+        else if (l.leva === 2) { saved.status2 = ''; saved.status2_at = null; saved.prod2_at = agora; }
+        else                   { saved.status  = ''; saved.status_at  = null; saved.prod_at  = agora; }
         if (modeloAtual === key) {
-          const sel = document.getElementById(l.leva === 2 ? 'prod2-status' : 'prod-status');
+          const sel = document.getElementById(l.leva === 3 ? 'prod3-status' : l.leva === 2 ? 'prod2-status' : 'prod-status');
           if (sel) sel.value = '';
         }
       });
@@ -9144,10 +9245,10 @@ async function mandarTudoParaEstoque() {
 function abrirCostura(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (modeloAtual !== '__dashboard__' && MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || cfgEditado)) {
+  if (modeloAtual !== '__dashboard__' && MODELOS[modeloAtual] && (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
-  estEditado = false; prodEditado = false; prod2Editado = false; cfgEditado = false; esconderBtnSalvar();
+  estEditado = false; prodEditado = false; prod2Editado = false; prod3Editado = false; cfgEditado = false; esconderBtnSalvar();
   modeloAtual = '__costura__';
   location.hash = 'costura';
   document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">COSTURA</span>';
@@ -9216,7 +9317,7 @@ function renderCostura() {
     return `
       <div class="crt-card cst-card">
         <div class="cst-ficha-hd">
-          <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${pos === 0 ? ' crt-pos-1' : ''}">${pos + 1}º</span>` : ''}${esc(l.nome)}${l.leva === 2 ? ' <span class="crt-selo">2ª LEVA</span>' : ''}</div>
+          <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${pos === 0 ? ' crt-pos-1' : ''}">${pos + 1}º</span>` : ''}${esc(l.nome)}${l.leva > 1 ? ` <span class="crt-selo">${l.leva}ª LEVA</span>` : ''}</div>
           ${l.prioritaria ? crtMotivoHTML(l.p, 'COSTURAR PRIMEIRO') : ''}
           <div class="crt-meta">${meta}</div>
           <div class="cst-ficha-acoes">
@@ -9256,7 +9357,7 @@ function renderCostura() {
   const blocoCorte = emCorte.length === 0 ? '' : avisoCardHTML(
     'ti-scissors', 'VEM POR AÍ — NO CORTE', cortePecas,
     'É o que está na mesa do corte, já com o tecido comprado.',
-    emCorte.map(l => avisoLinhaHTML(esc(l.nome), l.leva === 2 ? ' <span class="crt-selo">2ª LEVA</span>' : '', l.total)).join(''));
+    emCorte.map(l => avisoLinhaHTML(esc(l.nome), l.leva > 1 ? ` <span class="crt-selo">${l.leva}ª LEVA</span>` : '', l.total)).join(''));
 
   // Mesmo formato do card do corte — é a etapa anterior a ele, e ler as duas do mesmo jeito
   // é o que deixa a fila óbvia: comprando tecido → no corte → na minha máquina.
@@ -9505,7 +9606,7 @@ async function cstFatPagarTudo() {
   const itens = Object.values(d.aPagar);
   if (!itens.length) { alert('Nada entregue esperando pagamento.'); renderFaturamento(); return; }
   const total = itens.reduce((soma, p) => soma + (p.valor || 0), 0);
-  const lista = itens.map(p => `• ${p.nome}${p.leva === 2 ? ' (2ª leva)' : ''} — ${finBRL(p.valor || 0)}`).join('\n');
+  const lista = itens.map(p => `• ${p.nome}${p.leva > 1 ? ` (${p.leva}ª leva)` : ''} — ${finBRL(p.valor || 0)}`).join('\n');
   if (!confirm(`Marcar como PAGO ${itens.length} ${itens.length === 1 ? 'leva' : 'levas'}, `
              + `${finBRL(total)} no total?
 
@@ -9716,7 +9817,7 @@ function fatCardHTML(cfg) {
   const linhas = (arr, extra) => arr.map(l => `
     <div class="fat-lin">
       <div>
-        <div class="fat-nome">${esc(l.nome)}${l.leva === 2 ? ' <span class="crt-selo">2ª LEVA</span>' : ''}</div>
+        <div class="fat-nome">${esc(l.nome)}${l.leva > 1 ? ` <span class="crt-selo">${l.leva}ª LEVA</span>` : ''}</div>
         <div class="fat-sub">${nPecas(l.pecas)} × ${finBRL(l.unit)}${l.unit ? '' : ' <span class="fat-alerta">sem valor na Precificação</span>'}${extra ? extra(l) : ''}</div>
       </div>
       <div class="fat-val">${finBRL(l.valor)}</div>
@@ -9774,7 +9875,7 @@ function fatCardHTML(cfg) {
     levasMes.length ? levasMes.map(p => `
       <div class="fat-lin">
         <div>
-          <div class="fat-nome">${esc(p.nome)}${p.leva === 2 ? ' <span class="crt-selo">2ª LEVA</span>' : ''}</div>
+          <div class="fat-nome">${esc(p.nome)}${p.leva > 1 ? ` <span class="crt-selo">${p.leva}ª LEVA</span>` : ''}</div>
           <div class="fat-sub">${nPecas(p.pecas)} × ${finBRL(p.unit)}${p.unit ? '' : ' <span class="fat-alerta">sem valor na Precificação</span>'} · entregue em ${dia(p.entregue_em)}
             ${semAberto ? '' : `· ${p.pago_em ? `<span class="fat-pago">pago em ${dia(p.pago_em)}</span>` : '<span class="fat-alerta">a receber</span>'}`}</div>
         </div>
@@ -10191,7 +10292,7 @@ async function crtArquivarConcluidas() {
   for (const [id, r] of Object.entries(dados.levas || {})) {
     const [key, levaTxt] = id.split('|');
     const saved  = loadLocal('vc:' + key) || {};
-    const status = levaTxt === '2' ? saved.status2 : saved.status;
+    const status = levaTxt === '3' ? saved.status3 : levaTxt === '2' ? saved.status2 : saved.status;
     if (status === 'Em corte') continue; // ainda está na mesa
     const total = crtTotalDe(r.cores);
     sair.push({
@@ -10246,7 +10347,7 @@ function crtHistoricoHTML() {
       ${hist.slice(0, 20).map(h => `
         <details class="crt-hist">
           <summary>
-            <b>${esc(dia(h))}</b> · ${esc(h.nome)}${h.leva === 2 ? ' (2ª leva)' : ''}
+            <b>${esc(dia(h))}</b> · ${esc(h.nome)}${h.leva > 1 ? ` (${h.leva}ª leva)` : ''}
             <span class="crt-hist-tot">${h.total} ${h.total === 1 ? 'peça' : 'peças'}</span>
           </summary>
           <div style="overflow-x:auto">
@@ -12654,6 +12755,16 @@ function renderModelo(key) {
     const prazo2El = document.getElementById('prod2-prazo');
     if (prazo2El) prazo2El.value = d.prazo2 || '';
   }
+  // 3ª leva (07/12/2026): mesmas opções
+  const statusSel3 = document.getElementById('prod3-status');
+  if (statusSel3) {
+    statusSel3.innerHTML = opcoesStatus
+      .map(s => `<option value="${s}">${s === '' ? '— Sem status —' : s}</option>`)
+      .join('');
+    statusSel3.value = opcoesStatus.includes(d.status3) ? d.status3 : '';
+    const prazo3El = document.getElementById('prod3-prazo');
+    if (prazo3El) prazo3El.value = d.prazo3 || '';
+  }
   mostrarEntregaElizete(d);
   document.getElementById('cfg-nome').value = nome;
   document.getElementById('cfg-tecido').value = tecido;
@@ -12706,8 +12817,8 @@ function renderModelo(key) {
     const abTot = ab.reduce((a, b) => a + b, 0);
     ab.forEach((v, i) => abTots[i] += v);
 
-    // 2ª leva já em produção — desconta do "mínimo" sugerido para a leva 1 (senão duplica)
-    const p2Cor = ((d.prod2 && d.prod2[cor]) || []).map(v => v || 0);
+    // 2ª e 3ª levas já em produção — descontam do "mínimo" sugerido para a leva 1 (senão duplica)
+    const p2Cor = (prodTotalCor({ prod2: d.prod2, prod3: d.prod3 }, cor) || []).map(v => v || 0);
 
     if (tu) {
       // Pedidos: soma total
@@ -12732,6 +12843,7 @@ function renderModelo(key) {
 
   // 2ª leva de produção (card extra com status próprio)
   renderLeva2(def, d, cores, SZ, tu);
+  renderLeva3(def, d, cores, SZ, tu);
 
   const abTotal = abTots.reduce((a, b) => a + b, 0);
   if (!tu) SZ.forEach((s, i) => { const el = document.getElementById('ab-' + s); if (el) el.textContent = abTots[i]; });
@@ -13046,7 +13158,7 @@ function addCor() {
 function pecasDaCor(saved, cor) {
   const k = chaveCor(cor);
   let n = 0;
-  ['est', 'prod', 'prod2'].forEach(campo => Object.entries((saved && saved[campo]) || {}).forEach(([c, arr]) => {
+  ['est', 'prod', 'prod2', 'prod3'].forEach(campo => Object.entries((saved && saved[campo]) || {}).forEach(([c, arr]) => {
     if (chaveCor(c) === k) n += (arr || []).reduce((a, b) => a + (Number(b) || 0), 0);
   }));
   return n;
@@ -13126,7 +13238,7 @@ function recalcularProducao() {
     const cor = row.dataset.cor;
     const ab  = def.aberto[cor]  || [0, 0, 0, 0, 0];
     const ev  = saved.est && saved.est[cor] || [0, 0, 0, 0, 0];
-    const p2  = saved.prod2 && saved.prod2[cor] || [];
+    const p2  = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || []; // 2ª + 3ª leva
     const inputs = Array.from(row.querySelectorAll('input'));
     const mins = necessidadeLeva(ab, ev, p2, tu, inputs.length);
 
@@ -13259,11 +13371,18 @@ function recalcularProducao2() {
     p1Dom[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0);
   });
 
+  // 3ª leva (07/12/2026) também desconta: o que ela produz não entra de novo na 2ª
+  const p3Dom = {};
+  document.querySelectorAll('#prod3-tbody tr').forEach(r => {
+    p3Dom[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0);
+  });
+
   document.querySelectorAll('#prod2-tbody tr').forEach(row => {
     const cor = row.dataset.cor;
     const ab  = def.aberto[cor] || [0, 0, 0, 0, 0];
     const ev  = saved.est && saved.est[cor] || [0, 0, 0, 0, 0];
-    const p1  = p1Dom[cor] || [0, 0, 0, 0, 0];
+    const p3  = p3Dom[cor] || [0, 0, 0, 0, 0];
+    const p1  = (p1Dom[cor] || [0, 0, 0, 0, 0]).map((v, i) => (v || 0) + (p3[i] || 0));
     const inputs = Array.from(row.querySelectorAll('input'));
 
     if (tu) {
@@ -13342,6 +13461,171 @@ async function transferirParaEstoque2() {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─── 3ª LEVA DE PRODUÇÃO (07/12/2026) ────────────────────────────────────────
+// Duas compras de tecido na mesma semana (04/12 e 08/12) deixaram 13 modelos com a leva 1
+// em corte e a 2ª em costura: a compra nova não tinha onde entrar e o botão "Mandar tudo
+// p/ produção" deixava esses modelos de fora. A 3ª leva usa os mesmos campos da 2ª com o
+// número 3 (prod3, status3, status3_at, prod3_at, prazo3, aprov3, entrega3, leva3) e entra
+// em todas as contas que somam as levas. As funções da tela são cópia das da 2ª leva: as
+// da 2ª ficaram como estavam, de propósito, para não mexer no que já funciona.
+function temLeva3(d) {
+  return !!(d && (d.leva3 || d.status3 ||
+    (d.prod3 && Object.values(d.prod3).some(v => (v || []).some(x => x > 0)))));
+}
+
+function renderLeva3(def, d, cores, SZ, tu) {
+  const wrap  = document.getElementById('leva3-wrap');
+  const vazio = document.getElementById('leva3-vazio');
+  if (!wrap) return;
+  const ativa = temLeva3(d);
+  // O botão de abrir a 3ª leva só aparece quando a 2ª já existe
+  wrap.style.display = ativa ? '' : 'none';
+  if (vazio) vazio.style.display = (!ativa && temLeva2(d)) ? '' : 'none';
+  const bar = document.getElementById('leva3-bar');
+  if (bar) bar.style.display = ativa ? '' : 'none';
+
+  const thead = document.getElementById('prod3-thead');
+  const tbody = document.getElementById('prod3-tbody');
+  const tfoot = document.getElementById('prod3-tfoot');
+  tbody.innerHTML = '';
+  if (!ativa) { thead.innerHTML = ''; tfoot.innerHTML = ''; return; }
+
+  if (tu) {
+    thead.innerHTML = '<tr><th>Cor</th><th>Total</th></tr>';
+    tfoot.innerHTML = '<tr class="total-row"><td>Total</td><td id="p3-tot">0</td></tr>';
+  } else {
+    thead.innerHTML = `<tr><th>Cor</th>${SZ.map(s => `<th>${s}</th>`).join('')}<th>Tot</th></tr>`;
+    tfoot.innerHTML = `<tr class="total-row"><td>Total</td>${SZ.map(s => `<td id="p3-${s}">0</td>`).join('')}<td id="p3-tot">0</td></tr>`;
+  }
+
+  cores.forEach(cor => {
+    const pv = ((d.prod3 && d.prod3[cor]) || []).map(v => v || 0).concat(new Array(SZ.length).fill(0)).slice(0, SZ.length);
+    if (tu) {
+      const v = pv[0] || 0;
+      tbody.innerHTML += `<tr data-cor="${cor}"><td>${cor}</td><td><input class="ci${v > 0 ? ' ci-val' : ''}" type="number" min="0" value="${v || ''}" placeholder="—" oninput="marcarProd3Editado(this);calcProd3(this);autoSave()"></td></tr>`;
+    } else {
+      const tot = pv.reduce((a, b) => a + b, 0);
+      tbody.innerHTML += `<tr data-cor="${cor}"><td>${cor}</td>${pv.map(v => `<td><input class="ci${v > 0 ? ' ci-val' : ''}" type="number" min="0" value="${v || ''}" placeholder="—" oninput="marcarProd3Editado(this);calcProd3(this);autoSave()"></td>`).join('')}<td class="rp3 ${tot > 0 ? 'val-escuro' : ''}">${tot || '—'}</td></tr>`;
+    }
+  });
+
+  const carimbo = document.getElementById('prod3-updated');
+  if (carimbo) {
+    carimbo.textContent = d.prod3_at
+      ? 'Atualizado em ' + new Date(d.prod3_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
+        + ' às ' + new Date(d.prod3_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      : '';
+  }
+}
+
+function calcProd3(inp) {
+  const row = inp.closest('tr');
+  const inputs = Array.from(row.querySelectorAll('input'));
+  inputs.forEach(i => { i.className = 'ci' + ((parseInt(i.value) || 0) > 0 ? ' ci-val' : ''); });
+  const sum = inputs.reduce((a, i) => a + (parseInt(i.value) || 0), 0);
+  const t = row.querySelector('.rp3');
+  if (t) { t.textContent = sum || '—'; t.className = 'rp3 ' + (sum > 0 ? 'val-escuro' : ''); }
+  atualizarTecido();
+}
+
+// Preenche a 3ª leva com o que está em "A Produzir": Pedidos − Estoque − leva 1 − 2ª leva
+// (as duas lidas da tela, o mesmo que o card A Produzir enxerga)
+function recalcularProducao3() {
+  const def = MODELOS[modeloAtual];
+  if (!def) return;
+  if (!confirmarLeituraConfiavel(modeloAtual)) return;
+  const saved = loadLocal('vc:' + modeloAtual) || {};
+  const tu = !!def.tamanhoUnico;
+  const lerDom = sel => {
+    const o = {};
+    document.querySelectorAll(sel + ' tr').forEach(r => {
+      o[r.dataset.cor] = Array.from(r.querySelectorAll('input')).map(i => parseInt(i.value) || 0);
+    });
+    return o;
+  };
+  const p1Dom = lerDom('#prod-tbody'), p2Dom = lerDom('#prod2-tbody');
+
+  document.querySelectorAll('#prod3-tbody tr').forEach(row => {
+    const cor = row.dataset.cor;
+    const ab  = def.aberto[cor] || [0, 0, 0, 0, 0];
+    const ev  = saved.est && saved.est[cor] || [0, 0, 0, 0, 0];
+    const p1  = p1Dom[cor] || [0, 0, 0, 0, 0];
+    const p2  = p2Dom[cor] || [0, 0, 0, 0, 0];
+    const inputs = Array.from(row.querySelectorAll('input'));
+    if (tu) {
+      const soma = a => a.reduce((x, y) => x + (y || 0), 0);
+      const falta = Math.max(0, soma(ab) - (ev[0] || 0) - soma(p1) - soma(p2));
+      inputs[0].value = falta || '';
+      calcProd3(inputs[0]);
+    } else {
+      inputs.forEach((inp, i) => {
+        inp.value = Math.max(0, (ab[i] || 0) - (ev[i] || 0) - (p1[i] || 0) - (p2[i] || 0)) || '';
+        calcProd3(inp);
+      });
+    }
+  });
+
+  prod3Editado = true;
+  _celulasTocadas.prod3.add('*'); // grade inteira preenchida pelo botão (ver recalcularProducao)
+  salvarLocalImediato();
+  autoSave();
+  renderModelo(modeloAtual);
+}
+
+async function adicionarLeva3() {
+  if (modeloAtual === '__dashboard__' || !MODELOS[modeloAtual]) return;
+  const key = modeloAtual;
+  const r = await gravarModeloNaNuvem(key, saved => { saved.leva3 = true; });
+  if (r && modeloAtual === key) renderModelo(key);
+}
+
+async function removerLeva3() {
+  const key = modeloAtual;
+  const local = loadLocal('vc:' + key) || {};
+  const temValores = local.prod3 && Object.values(local.prod3).some(v => (v || []).some(x => x > 0));
+  if (temValores && !confirm('Remover a 3ª leva? As quantidades digitadas nela serão apagadas (as outras levas não mudam).')) return;
+  const r = await gravarModeloNaNuvem(key, saved => {
+    delete saved.prod3;
+    delete saved.status3;
+    delete saved.prazo3;
+    delete saved.status3_at;
+    delete saved.prod3_at;
+    saved.leva3 = false;
+  });
+  if (!r) return;
+  buildSidebar();
+  verificarAvisosStatus();
+  if (modeloAtual === key) renderModelo(key);
+}
+
+// Soma a 3ª leva ao Estoque e zera a leva (mesma lógica das outras)
+async function transferirParaEstoque3() {
+  const key = modeloAtual;
+  const def = MODELOS[key];
+  const r = await gravarModeloNaNuvem(key, saved => {
+    if (!saved.prod3 || Object.keys(saved.prod3).length === 0) return false;
+    const cores = coresDoModelo(def, saved);
+    if (!saved.est) saved.est = {};
+    let temAlgo = false;
+    cores.forEach(cor => {
+      const pv = saved.prod3[cor];
+      if (!pv) return;
+      const total = pv.reduce((a, b) => a + (b || 0), 0);
+      if (total === 0) return;
+      temAlgo = true;
+      if (!saved.est[cor]) saved.est[cor] = [0, 0, 0, 0, 0];
+      saved.est[cor] = saved.est[cor].map((v, i) => v + (pv[i] || 0));
+    });
+    if (!temAlgo) return false;
+    cores.forEach(cor => { saved.prod3[cor] = [0, 0, 0, 0, 0]; });
+    const agora = new Date().toISOString();
+    saved.est_at   = agora;
+    saved.prod3_at = agora;
+  });
+  if (r && modeloAtual === key) renderModelo(key);
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 function syncRowHeights() {
   // Só sincroniza no desktop (3 colunas visíveis)
   if (window.innerWidth < 769) return;
@@ -13387,8 +13671,10 @@ function atualizarTecido() {
   };
   const tots  = new Array(SZ.length).fill(0);
   const tots2 = new Array(SZ.length).fill(0);
+  const tots3 = new Array(SZ.length).fill(0);
   lerTabela('#prod-tbody', tots);
   lerTabela('#prod2-tbody', tots2);
+  lerTabela('#prod3-tbody', tots3);
   const dados = Object.entries(porCor).map(([cor, pecas]) => ({ cor, pecas, metros: pecas * consumo, custo: pecas * consumo * preco }));
   SZ.forEach((s, i) => { const el = document.getElementById('p-' + s); if (el) el.textContent = tots[i]; });
   const sum = tots.reduce((a, b) => a + b, 0);
@@ -13396,7 +13682,10 @@ function atualizarTecido() {
   SZ.forEach((s, i) => { const el = document.getElementById('p2-' + s); if (el) el.textContent = tots2[i]; });
   const sum2 = tots2.reduce((a, b) => a + b, 0);
   const pt2 = document.getElementById('p2-tot'); if (pt2) { pt2.textContent = sum2; pt2.className = sum2 > 0 ? 'val-escuro' : ''; }
-  document.getElementById('m-produzir').textContent = sum + sum2;
+  SZ.forEach((s, i) => { const el = document.getElementById('p3-' + s); if (el) el.textContent = tots3[i]; });
+  const sum3 = tots3.reduce((a, b) => a + b, 0);
+  const pt3 = document.getElementById('p3-tot'); if (pt3) { pt3.textContent = sum3; pt3.className = sum3 > 0 ? 'val-escuro' : ''; }
+  document.getElementById('m-produzir').textContent = sum + sum2 + sum3;
   renderResumoProducao();
   const tm = dados.reduce((a, d) => a + d.metros, 0);
   const tc = dados.reduce((a, d) => a + d.custo, 0);
@@ -13601,6 +13890,7 @@ async function confirmarAprovarPiloto(key) {
   const sv = loadLocal('vc:' + key) || {};
   if (sv.status === 'Prova piloto') confirmarStatus(key, '');
   if (sv.status2 === 'Prova piloto') confirmarStatus(key, '', 2);
+  if (sv.status3 === 'Prova piloto') confirmarStatus(key, '', 3);
   document.getElementById('modal-piloto')?.remove();
   showSaved();
   redesenharDepoisDoPiloto(key);
@@ -13653,22 +13943,24 @@ async function gerarFicha(keyArg, levaArg) {
   const piloto = ehPiloto(key);
   // Só lê a tela quando é mesmo o modelo aberto e a tabela existe no DOM
   const daTela = !keyArg && key === modeloAtual && !!document.getElementById('prod-tbody');
+  // Sufixo dos campos da leva: '' (leva 1), '2', '3' (3ª leva desde 07/12/2026)
+  const sfx = n => n > 1 ? String(n) : '';
   const statusDe = n => daTela
-    ? ((document.getElementById(n === 2 ? 'prod2-status' : 'prod-status') || {}).value || '')
-    : ((n === 2 ? saved.status2 : saved.status) || '');
+    ? ((document.getElementById('prod' + sfx(n) + '-status') || {}).value || '')
+    : (saved['status' + sfx(n)] || '');
   const escolherLeva = () => {
-    const s1 = statusDe(1), s2 = statusDe(2);
-    if (s1 === 'Em corte') return 1;
-    if (s2 === 'Em corte') return 2;
-    if (s1) return 1;
-    if (s2) return 2;
-    return 1;
+    const st = [1, 2, 3].map(statusDe);
+    const emCorte = st.indexOf('Em corte');
+    if (emCorte >= 0) return emCorte + 1;
+    const comStatus = st.findIndex(Boolean);
+    return comStatus >= 0 ? comStatus + 1 : 1;
   };
-  const leva = (levaArg === 2 || levaArg === '2') ? 2 : (levaArg ? 1 : escolherLeva());
+  const levaN = Number(levaArg);
+  const leva = [2, 3].includes(levaN) ? levaN : (levaArg ? 1 : escolherLeva());
   const status = statusDe(leva);
   const prazo = daTela
-    ? ((document.getElementById(leva === 2 ? 'prod2-prazo' : 'prod-prazo') || {}).value || '')
-    : ((leva === 2 ? saved.prazo2 : saved.prazo) || '');
+    ? ((document.getElementById('prod' + sfx(leva) + '-prazo') || {}).value || '')
+    : (saved['prazo' + sfx(leva)] || '');
   // prioridade: croqui da pasta na MODELAGEM (1º = frente, 2º = costas) → upload antigo
   // deste navegador → imagem embutida no data.js. A MODELAGEM vem primeiro porque é a
   // única que todo aparelho enxerga (29/09/2026).
@@ -13707,12 +13999,12 @@ async function gerarFicha(keyArg, levaArg) {
     const vals = Array.from({ length: SZ_FICHA.length }, (_, i) => orig[i] || 0);
     return { cor, vals, tot: vals.reduce((a, b) => a + b, 0) };
   });
-  const seletor = leva === 2 ? '#prod2-tbody' : '#prod-tbody';
-  const mapa    = leva === 2 ? saved.prod2 : saved.prod;
+  const seletor = '#prod' + sfx(leva) + '-tbody';
+  const mapa    = saved['prod' + sfx(leva)];
   // A 2ª leva só existe onde foi digitada: cor zerada nela é cor que não entrou na leva, e
   // linha de zero no papel faz o cortador procurar tecido que ninguém pediu. A leva 1 mostra
   // todas as cores — é a folha da produção inteira do modelo.
-  const prodRows = leva === 2
+  const prodRows = leva > 1
     ? (daTela ? lerRows(seletor) : rowsDeSalvo(mapa)).filter(r => r.tot > 0)
     : (daTela ? lerRows(seletor) : rowsDeSalvo(mapa));
   const prodTots = new Array(SZ_FICHA.length).fill(0);
@@ -13869,7 +14161,7 @@ async function gerarFicha(keyArg, levaArg) {
       <div class="brand-mark">Vista Conecte &nbsp;•&nbsp; Gestão de Confecção</div>
       <div class="ficha-titulo">FICHA TÉCNICA</div>
       ${piloto ? '<div class="ficha-piloto">Piloto — peça de prova</div>' : ''}
-      <div class="ficha-leva">${leva === 2 ? '2ª leva de produção' : 'Leva principal'}</div>
+      <div class="ficha-leva">${leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}</div>
     </div>
     <div class="header-meta">
       <div>Data <strong>${hoje}</strong></div>
@@ -13985,7 +14277,8 @@ function ehNumeracao(def) {
 // Só aparece se a leva ainda está nessa MESMA rodada de costura; a Vi usa a mesma regra
 // (functions/api/previsao-pedido.js) e passa à cliente o dia útil anterior (05/10/2026).
 function mostrarEntregaElizete(d) {
-  [['prod', d.status, d.status_at, d.entrega, d.entrega_ref], ['prod2', d.status2, d.status2_at, d.entrega2, d.entrega2_ref]]
+  [['prod', d.status, d.status_at, d.entrega, d.entrega_ref], ['prod2', d.status2, d.status2_at, d.entrega2, d.entrega2_ref],
+   ['prod3', d.status3, d.status3_at, d.entrega3, d.entrega3_ref]]
     .forEach(([pre, st, at, ent, ref]) => {
       const g = document.getElementById(pre + '-entrega-g'), el = document.getElementById(pre + '-entrega');
       if (!g || !el) return;
@@ -14064,14 +14357,14 @@ function calcFaltaLeva(ab, ev, outra, tu, n) {
   return necessidadeLeva(ab, ev, outra, tu, n).reduce((a,b) => a+b, 0);
 }
 
-// Soma leva 1 + leva 2 de produção de uma cor (para falta líquida e afins).
+// Soma leva 1 + leva 2 + leva 3 de produção de uma cor (para falta líquida e afins).
 // Retorna null se nenhuma leva tem dados para a cor (preserva o fallback dos chamadores).
+// A 3ª leva (07/12/2026) entra na mesma soma.
 function prodTotalCor(saved, cor) {
-  const p1 = saved.prod  && saved.prod[cor];
-  const p2 = saved.prod2 && saved.prod2[cor];
-  if (!p1 && !p2) return null;
-  const len = Math.max(p1 ? p1.length : 0, p2 ? p2.length : 0);
-  return Array.from({ length: len }, (_, i) => ((p1 && p1[i]) || 0) + ((p2 && p2[i]) || 0));
+  const ps = [saved.prod, saved.prod2, saved.prod3].map(g => g && g[cor]).filter(Boolean);
+  if (!ps.length) return null;
+  const len = Math.max(...ps.map(p => p.length));
+  return Array.from({ length: len }, (_, i) => ps.reduce((s, p) => s + (p[i] || 0), 0));
 }
 
 // Falta líquida: Pedidos − Estoque − Em Produção (o que ainda falta mandar para produção)
@@ -14137,7 +14430,7 @@ function gerarFichaCompraGlobal() {
         } else {
           const ab = def.aberto[cor] || [0,0,0,0,0];
           const ev = saved.est && saved.est[cor] || [0,0,0,0,0];
-          const p2 = saved.prod2 && saved.prod2[cor] || [];
+          const p2 = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [];
           totalPecas += calcFaltaLeva(ab, ev, p2, tuFC);
         }
       });
@@ -14145,6 +14438,12 @@ function gerarFichaCompraGlobal() {
     if (saved.status2 === 'Comprando tecido') {
       cores.forEach(cor => {
         const pv = saved.prod2 && saved.prod2[cor];
+        if (pv) totalPecas += pv.reduce((a,b) => a+b, 0);
+      });
+    }
+    if (saved.status3 === 'Comprando tecido') {
+      cores.forEach(cor => {
+        const pv = saved.prod3 && saved.prod3[cor];
         if (pv) totalPecas += pv.reduce((a,b) => a+b, 0);
       });
     }
@@ -14174,7 +14473,7 @@ function gerarFichaCompraGlobal() {
   for (const [key, def] of Object.entries(MODELOS)) {
     if (CONJUNTO_PECAS[key]) continue;
     const saved = loadLocal('vc:' + key) || {};
-    if (saved.status !== 'Comprando tecido' && saved.status2 !== 'Comprando tecido') continue;
+    if (saved.status !== 'Comprando tecido' && saved.status2 !== 'Comprando tecido' && saved.status3 !== 'Comprando tecido') continue;
     const consumo = saved.consumo || def.consumo;
     const preco   = saved.preco   || def.preco || 0;
     const tecido  = (saved.tecido || def.tecido || 'Não especificado').trim();
@@ -14193,7 +14492,7 @@ function gerarFichaCompraGlobal() {
         } else {
           const ab = def.aberto[cor] || [0,0,0,0,0];
           const ev = saved.est && saved.est[cor] || [0,0,0,0,0];
-          const p2 = saved.prod2 && saved.prod2[cor] || [];
+          const p2 = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [];
           pecas += calcFaltaLeva(ab, ev, p2, tuG);
         }
       }
@@ -14201,6 +14500,11 @@ function gerarFichaCompraGlobal() {
       if (saved.status2 === 'Comprando tecido') {
         const pv2 = saved.prod2 && saved.prod2[cor];
         if (pv2) pecas += pv2.reduce((a,b) => a+b, 0);
+      }
+      // 3ª leva (só o digitado, 07/12/2026)
+      if (saved.status3 === 'Comprando tecido') {
+        const pv3 = saved.prod3 && saved.prod3[cor];
+        if (pv3) pecas += pv3.reduce((a,b) => a+b, 0);
       }
       if (pecas === 0) return;
       const metros = pecas * consumo;
@@ -14430,7 +14734,8 @@ function gerarFichaProducaoGeral() {
     const saved = loadLocal('vc:' + key) || {};
     const cores = coresDoModelo(def, saved);
     [{ prod: saved.prod, status: saved.status, sufixo: '' },
-     { prod: saved.prod2, status: saved.status2, sufixo: ' — 2ª leva' }].forEach(l => {
+     { prod: saved.prod2, status: saved.status2, sufixo: ' — 2ª leva' },
+     { prod: saved.prod3, status: saved.status3, sufixo: ' — 3ª leva' }].forEach(l => {
       if (!['Comprando tecido', 'Em corte', 'Em costura'].includes(l.status)) return;
       let total = 0;
       cores.forEach(cor => {
@@ -14552,7 +14857,7 @@ function gerarFichaConfeccao() {
   for (const [key, def] of Object.entries(MODELOS)) {
     if (CONJUNTO_PECAS[key]) continue;
     const saved = loadLocal('vc:' + key) || {};
-    if (saved.status !== 'Comprando tecido' && saved.status2 !== 'Comprando tecido') continue;
+    if (saved.status !== 'Comprando tecido' && saved.status2 !== 'Comprando tecido' && saved.status3 !== 'Comprando tecido') continue;
     const tu    = !!def.tamanhoUnico;
     const cores = coresDoModelo(def, saved);
     const linhas = [];
@@ -14567,7 +14872,7 @@ function gerarFichaConfeccao() {
           // Fallback da leva 1: Pedidos − Estoque − 2ª leva (tamanhoUnico soma tudo na posição 0)
           const ab   = def.aberto[cor] || [0,0,0,0,0];
           const ev   = saved.est && saved.est[cor] || [0,0,0,0,0];
-          const p2   = saved.prod2 && saved.prod2[cor] || [];
+          const p2   = prodTotalCor({ prod2: saved.prod2, prod3: saved.prod3 }, cor) || [];
           const nec  = necessidadeLeva(ab, ev, p2, tu, vals.length);
           vals = vals.map((v,i) => v + (nec[i] || 0));
         }
@@ -14575,6 +14880,10 @@ function gerarFichaConfeccao() {
       if (saved.status2 === 'Comprando tecido') {
         const pv2 = saved.prod2 && saved.prod2[cor];
         if (pv2) vals = vals.map((v,i) => v + (pv2[i] || 0));
+      }
+      if (saved.status3 === 'Comprando tecido') {
+        const pv3 = saved.prod3 && saved.prod3[cor];
+        if (pv3) vals = vals.map((v,i) => v + (pv3[i] || 0));
       }
       const tot = vals.reduce((a,b) => a+b, 0);
       if (tot === 0) return;
@@ -14711,13 +15020,17 @@ function gerarFichaCompra() {
   // Coleta dados de produção (mesma lógica de atualizarTecido).
   // Com 2ª leva ativa: entram só as levas com status "Comprando tecido"
   // (se nenhuma tiver, entram as duas). Sem 2ª leva: comportamento original.
+  // A 3ª leva (07/12/2026) segue a mesma regra da 2ª.
   const statusL1 = document.getElementById('prod-status')?.value || '';
   const statusL2 = document.getElementById('prod2-status')?.value || '';
+  const statusL3 = document.getElementById('prod3-status')?.value || '';
   const leva2Ativa = document.querySelectorAll('#prod2-tbody tr').length > 0;
-  let incluiL1 = true, incluiL2 = leva2Ativa;
-  if (leva2Ativa && (statusL1 === 'Comprando tecido' || statusL2 === 'Comprando tecido')) {
+  const leva3Ativa = document.querySelectorAll('#prod3-tbody tr').length > 0;
+  let incluiL1 = true, incluiL2 = leva2Ativa, incluiL3 = leva3Ativa;
+  if ((leva2Ativa || leva3Ativa) && [statusL1, statusL2, statusL3].includes('Comprando tecido')) {
     incluiL1 = statusL1 === 'Comprando tecido';
-    incluiL2 = statusL2 === 'Comprando tecido';
+    incluiL2 = leva2Ativa && statusL2 === 'Comprando tecido';
+    incluiL3 = leva3Ativa && statusL3 === 'Comprando tecido';
   }
   const porCorFC = {};
   const lerFC = sel => {
@@ -14730,6 +15043,7 @@ function gerarFichaCompra() {
   };
   if (incluiL1) lerFC('#prod-tbody');
   if (incluiL2) lerFC('#prod2-tbody');
+  if (incluiL3) lerFC('#prod3-tbody');
   const dados = Object.entries(porCorFC).map(([cor, pecas]) => ({ cor, pecas, metros: pecas * consumo, custo: pecas * consumo * preco }));
 
   if (dados.length === 0) {
@@ -16008,13 +16322,14 @@ function mdlFaixaEtapaHtml(key) {
   if (!key) return '';
   const saved = loadLocal('vc:' + key) || {};
   const leva2 = !saved.status && !!saved.status2;
-  const status = saved.status || saved.status2 || '';
-  const at = leva2 ? saved.status2_at : saved.status_at;
+  const leva3 = !saved.status && !saved.status2 && !!saved.status3;
+  const status = saved.status || saved.status2 || saved.status3 || '';
+  const at = leva3 ? saved.status3_at : leva2 ? saved.status2_at : saved.status_at;
   const def = MDL_FAIXA_ETAPA[status];
   if (!def) return '';
   const dias = at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : null;
   const ha = dias === null ? '' : dias <= 0 ? ' · HOJE' : ` · ${dias} ${dias === 1 ? 'DIA' : 'DIAS'}`;
-  return `<div style="background:${def[0]};color:#fff;font-size:8px;font-weight:700;letter-spacing:0.03em;text-align:center;padding:2px 6px">${leva2 ? '2ª LEVA ' : ''}${def[1]}${ha}</div>`;
+  return `<div style="background:${def[0]};color:#fff;font-size:8px;font-weight:700;letter-spacing:0.03em;text-align:center;padding:2px 6px">${leva3 ? '3ª LEVA ' : leva2 ? '2ª LEVA ' : ''}${def[1]}${ha}</div>`;
 }
 
 function mdlCardHtml(p, modeloDe) {
@@ -16183,7 +16498,8 @@ function mdlEtapaHtml(projeto) {
   if (ehPiloto(key)) partes.push(pill('PILOTO', '#b45309', 'rgba(180,83,9,0.12)'));
   if (saved.status) partes.push(etapa(saved.status, saved.status_at, ''));
   if (saved.status2) partes.push(etapa(saved.status2, saved.status2_at, '2ª LEVA: '));
-  if (!saved.status && !saved.status2) partes.push(pill('SEM ETAPA NA PRODUÇÃO', 'var(--text-ter)', 'rgba(0,0,0,0.05)'));
+  if (saved.status3) partes.push(etapa(saved.status3, saved.status3_at, '3ª LEVA: '));
+  if (!saved.status && !saved.status2 && !saved.status3) partes.push(pill('SEM ETAPA NA PRODUÇÃO', 'var(--text-ter)', 'rgba(0,0,0,0.05)'));
   return partes.join('');
 }
 
@@ -17105,7 +17421,7 @@ async function checarVersaoNova() {
 // a página recarrega sozinha assim que fica parada: nada digitado esperando, nenhuma
 // gravação na fila e nenhum campo com o cursor dentro (para não engolir o que ela digita).
 function telaOciosaParaRecarregar() {
-  if (estEditado || prodEditado || prod2Editado || cfgEditado || statusTocado) return false;
+  if (estEditado || prodEditado || prod2Editado || prod3Editado || cfgEditado || statusTocado) return false;
   if (_gravacoesPendentes.size || _mesclagensPendentes.size) return false;
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'button') return false;

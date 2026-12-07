@@ -99,13 +99,15 @@ function qtdCor(dic, cor, idx) {
 // Situação de UMA peça a partir da linha do modelo no vc_modelos
 function situacaoPeca(d, cor, idx) {
   if (!d) return { situacao: 'sem_cadastro' };
-  const levas = [1, 2].map((n) => ({
+  // 3ª leva desde 07/12/2026: mesmos campos com o número 3
+  const sf = (n) => (n === 1 ? '' : String(n));
+  const levas = [1, 2, 3].map((n) => ({
     n,
-    status: n === 1 ? d.status : d.status2,
-    statusAt: n === 1 ? d.status_at : d.status2_at,
-    entrega: n === 1 ? d.entrega : d.entrega2,
-    entregaRef: n === 1 ? d.entrega_ref : d.entrega2_ref,
-    qtd: qtdCor(n === 1 ? d.prod : d.prod2, cor, idx),
+    status: d['status' + sf(n)],
+    statusAt: d['status' + sf(n) + '_at'],
+    entrega: d['entrega' + sf(n)],
+    entregaRef: d['entrega' + sf(n) + '_ref'],
+    qtd: qtdCor(d['prod' + sf(n)], cor, idx),
   })).filter((l) => l.qtd > 0 && l.status in ORDEM_ETAPA);
   if (!levas.length) return qtdCor(d.est, cor, idx) > 0 ? { situacao: 'pronta' } : { situacao: 'sem_leva' };
   // Conservador: a leva mais atrasada que tem a peça
@@ -144,7 +146,8 @@ export async function onRequestGet(context) {
     if (!pecas.length) return new Response(JSON.stringify({ pedido: o.name, pendentes: [], tudo_enviado: true }), { headers });
 
     const ids = [...new Set(pecas.map((p) => p.key))].join(',');
-    const sel = 'id,nome:dados->>nome,tamanhos:dados->tamanhos,est:dados->est,prod:dados->prod,prod2:dados->prod2,status:dados->>status,status2:dados->>status2,status_at:dados->>status_at,status2_at:dados->>status2_at,entrega:dados->>entrega,entrega2:dados->>entrega2,entrega_ref:dados->>entrega_ref,entrega2_ref:dados->>entrega2_ref';
+    const sel = 'id,nome:dados->>nome,tamanhos:dados->tamanhos,est:dados->est,prod:dados->prod,prod2:dados->prod2,status:dados->>status,status2:dados->>status2,status_at:dados->>status_at,status2_at:dados->>status2_at,entrega:dados->>entrega,entrega2:dados->>entrega2,entrega_ref:dados->>entrega_ref,entrega2_ref:dados->>entrega2_ref'
+      + ',prod3:dados->prod3,status3:dados->>status3,status3_at:dados->>status3_at,entrega3:dados->>entrega3,entrega3_ref:dados->>entrega3_ref';
     const sb = await fetch(`${SB_URL}/rest/v1/vc_modelos?select=${sel}&id=in.(${ids})`,
       { headers: { apikey: env.SUPABASE_ANON_KEY || SB_ANON, Authorization: `Bearer ${env.SUPABASE_ANON_KEY || SB_ANON}` } });
     if (!sb.ok) throw new Error('Supabase ' + sb.status);

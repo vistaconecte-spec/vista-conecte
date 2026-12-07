@@ -32,7 +32,7 @@ function extrair(nome) {
   const fim = main.indexOf('\n}', i);
   return main.slice(i, fim + 2);
 }
-const nomes = ['levasEmCompraParaCorte', 'necessidadeLeva', 'tamanhosDe', 'coresDoModelo', 'chaveCor'];
+const nomes = ['levasEmCompraParaCorte', 'necessidadeLeva', 'tamanhosDe', 'coresDoModelo', 'chaveCor', 'prodTotalCor'];
 const fonte = nomes.map(extrair).join('\n');
 const comBanco = (MODELOS, banco) => new Function('MODELOS', 'CONJUNTO_PECAS', 'loadLocal',
   fonte + `; return { ${nomes.join(', ')} };`)(MODELOS, { 'conjunto-boho': ['calca-boho'] }, k => banco[k] || null);
