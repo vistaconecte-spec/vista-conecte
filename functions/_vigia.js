@@ -23,6 +23,11 @@ const HORA_INI = 7, HORA_FIM = 22; // de noite anota e deixa para avisar de manh
 const brt = ms => new Date(ms - 3 * 3600e3);
 const hhmm = iso => brt(Date.parse(iso)).toISOString().slice(11, 16).replace(':', 'h');
 const minutos = (agora, iso) => (agora - Date.parse(iso)) / 60e3;
+export const VENCE_AVISO_H = 6;   // aviso do login da Frenet que vai vencer: a partir de 6 h antes
+const diaHora = (iso, agora) => {
+  const d = brt(Date.parse(iso)).toISOString(), hoje = brt(agora).toISOString();
+  return (d.slice(0, 10) === hoje.slice(0, 10) ? 'hoje' : 'em ' + d.slice(8, 10) + '/' + d.slice(5, 7)) + ' às ' + hhmm(iso);
+};
 
 export function problemas(pulso, robo, agora) {
   if (!pulso || !pulso.em || Number.isNaN(Date.parse(pulso.em))) {
@@ -41,9 +46,16 @@ export function problemas(pulso, robo, agora) {
   }
   // Frenet deslogada (13/11/2026): o robô segue dando sinal de vida, mas trocas, reversas, etiquetas, pagamentos com o
   // saldo e o prazo de 7 dias param. O login tem verificação "não sou robô", então só ela consegue entrar de novo.
+  // 07/12/2026: o login vale 48 h fixas (frenet_vence_em, lido do cookie pelo robô). Vencido sem o robô ter notado
+  // também conta como queda. A janela de login abre sozinha no notebook das 7h às 22h (1 h antes de vencer ou na queda).
   const caiu = robo && robo.frenet_deslogada_em;
-  if (caiu && !Number.isNaN(Date.parse(caiu)) && (!robo.frenet_ok_em || Date.parse(caiu) > Date.parse(robo.frenet_ok_em))) {
-    lista.push({ chave: 'frenet', texto: `A Frenet deslogou no robô às ${hhmm(caiu)}. Trocas, reversas e etiquetas pararam. Abra no notebook o atalho "Entrar na Frenet do robô" e faça o login` });
+  const vence = robo && Date.parse(robo.frenet_vence_em || '');
+  const deslogada = caiu && !Number.isNaN(Date.parse(caiu)) && (!robo.frenet_ok_em || Date.parse(caiu) > Date.parse(robo.frenet_ok_em));
+  if (deslogada || (vence && vence <= agora)) {
+    const quando = deslogada ? caiu : robo.frenet_vence_em;
+    lista.push({ chave: 'frenet', texto: `A Frenet deslogou no robô ${diaHora(quando, agora)}. Trocas, reversas e etiquetas pararam. A janela de login abre sozinha no notebook das 7h às 22h, é só entrar (ou abra o atalho "Entrar na Frenet do robô")` });
+  } else if (vence && vence - agora <= VENCE_AVISO_H * 3600e3) {
+    lista.push({ chave: 'frenet_vence', texto: `O login da Frenet do robô vence ${diaHora(robo.frenet_vence_em, agora)}. A janela de login abre sozinha no notebook 1 hora antes, é só entrar de novo para o robô não parar` });
   }
   return lista;
 }

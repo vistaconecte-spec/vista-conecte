@@ -38,6 +38,14 @@ ok('notebook parado não acusa o robô junto', chaves(problemas({ em: ha(60) }, 
 ok('Frenet deslogada depois do último login bom é problema', chaves(problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(120), frenet_deslogada_em: ha(30) }, dia)), ['frenet']);
 ok('Frenet logada de novo depois da queda não é problema', problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(10), frenet_deslogada_em: ha(30) }, dia), []);
 ok('o aviso da Frenet diz o que fazer', /Entrar na Frenet do robô/.test((problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_deslogada_em: ha(30) }, dia)[0] || {}).texto || ''), true);
+// Login de 48 h fixas (07/12/2026)
+const daqui = h => new Date(dia + h * 3600e3).toISOString();
+ok('login vencendo em 3 h avisa antes', chaves(problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(5), frenet_vence_em: daqui(3) }, dia)), ['frenet_vence']);
+ok('o aviso diz a hora que vence', problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(5), frenet_vence_em: daqui(3) }, dia)[0].texto.includes('vence hoje às 15h00'), true);
+ok('login vencendo em 2 dias fica quieto', problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(5), frenet_vence_em: daqui(47) }, dia), []);
+ok('login vencido sem o robô notar conta como queda', chaves(problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(60), frenet_vence_em: ha(30) }, dia)), ['frenet']);
+ok('queda de outro dia diz a data', problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_deslogada_em: ha(3 * 24 * 60) }, dia)[0].texto.includes('em 02/11 às 12h00'), true);
+ok('deslogada não repete o aviso de vencer', chaves(problemas({ em: ha(5) }, { robo_visto_em: ha(5), frenet_ok_em: ha(120), frenet_deslogada_em: ha(30), frenet_vence_em: daqui(2) }, dia)), ['frenet']);
 
 // decidir
 const P = [{ chave: 'central', texto: 'Central deslogada' }];
