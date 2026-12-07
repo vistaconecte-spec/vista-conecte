@@ -51,5 +51,19 @@ ok('bling-nfe NÃO é público', /PUBLICO[^;]*'\/api\/bling-nfe'/.test(mw), fals
 const nfe = readFileSync(new URL('../functions/api/bling-nfe.js', import.meta.url), 'utf8');
 ok('bling-nfe não aceita POST de fora (só GET com confirmar=1)', /onRequestPost|onRequest\(/.test(nfe), false);
 
+console.log('\napagar cópia de produto (07/12/2026, espaço do Bling cheio)');
+const { travasApagar } = await import('../functions/api/bling-produtos.js');
+const fica = { id: 1, nome: 'Macacão Amplo - Preto / M', codigo: 'SHP1', formato: 'S' };
+const copia = { id: 2, nome: 'Macacão Amplo - Preto / M ', codigo: '', formato: 'S' };
+ok('cópia sem código, estoque zero e com original: pode', travasApagar(copia, fica, 0), []);
+ok('cópia com código não apaga', travasApagar({ ...copia, codigo: 'SHP9' }, fica, 0).length > 0, true);
+ok('cópia com estoque não apaga', travasApagar(copia, fica, 2).length > 0, true);
+ok('saldo não lido não apaga', travasApagar(copia, fica, 'erro: x').length > 0, true);
+ok('nome diferente não apaga', travasApagar({ ...copia, nome: 'Macacão Amplo - Preto / G' }, fica, 0).length > 0, true);
+ok('variação não apaga', travasApagar({ ...copia, variacao: { produtoPai: { id: 9 } } }, fica, 0).length > 0, true);
+ok('produto com variações não apaga', travasApagar({ ...copia, formato: 'V' }, fica, 0).length > 0, true);
+ok('sem o original não apaga', travasApagar(copia, null, 0).length > 0, true);
+ok('mesmo produto não apaga', travasApagar(copia, copia, 0).length > 0, true);
+
 console.log(`\n${total - falhas}/${total} ok`);
 if (falhas) process.exit(1);
