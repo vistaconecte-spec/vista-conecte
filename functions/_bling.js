@@ -224,6 +224,12 @@ export async function bling(env, caminho, { method = 'GET', body, token } = {}) 
     body: body ? JSON.stringify(body) : undefined,
   });
   let r = await fazer(t);
+  // 429 = o Bling recusou ANTES de processar (limite de chamadas por segundo), então repetir é seguro,
+  // inclusive no POST do gerar-nfe. Sem isto a rodada de 07/12/2026 parou no 6º pedido.
+  for (let tentativa = 1; r.status === 429 && tentativa <= 4; tentativa++) {
+    await esperar(1200 * tentativa);
+    r = await fazer(t);
+  }
   if (r.status === 401 && !token) {
     t = await tokenValido(env, { forcarRenovacao: true });
     r = await fazer(t);
