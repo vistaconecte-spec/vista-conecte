@@ -12331,7 +12331,12 @@ function renderProntosParaEnvio() {
     const d = diasDesde(p.data);
     return d >= PARADO_CRITICO ? 8 : d >= PARADO_ATENCAO ? 4 : 0;
   };
-  const prioridade = p => (p.troca ? 16 : 0) + atraso(p) + (p.parcial ? 2 : 0) + (totPecas(p) >= GRANDE_MIN ? 1 : 0);
+  //   URGENTE (08/12/2026, Bárbara, caso Daiane #10208): cliente com data marcada (aba Casos,
+  //      tipo 'urgente') passa na frente de todo pedido comum, inclusive dos atrasados, quando
+  //      a peça chega. Antes o URGENTE só pintava o selo e a peça ia pra quem comprou antes.
+  //      Fica abaixo só da troca. Nada de avisar a cliente: a peça sai e o rastreio vai sozinho.
+  const urgPrio = sacUrgentes();
+  const prioridade = p => (p.troca ? 16 : 0) + (urgenteDoPedido(urgPrio, p.numero) ? 12 : 0) + atraso(p) + (p.parcial ? 2 : 0) + (totPecas(p) >= GRANDE_MIN ? 1 : 0);
   const detalhados = (window._shopifyDetalhados || [])
     .filter(p => STATUS_PAGO.has(p.financial_status))
     .sort((a, b) => (prioridade(b) - prioridade(a)) || (new Date(a.data || 0) - new Date(b.data || 0)));
