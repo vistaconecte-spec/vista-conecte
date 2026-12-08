@@ -104,6 +104,8 @@ export function regraDoPedido(cobrado, titulo) {
   return servicoCliente(titulo) ? 'cliente' : 'mais_barato';
 }
 
+export const sedexForcado = o => (o.tags || []).some(t => String(t).toLowerCase() === 'enviar-sedex');
+
 const fmtCep = z => { const d = String(z || '').replace(/\D/g, ''); return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : d; };
 const fmtCpf = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d; };
 const fmtTel = t => {
@@ -143,14 +145,16 @@ export function normalizar(o) {
     rua: end.rua, numero_end: end.numero, complemento: end.complemento, bairro: end.bairro,
     cidade: a.city || null, uf: a.provinceCode || null,
     metodo: sl.title || null,
-    servico_cliente: servicoCliente(sl.title),
+    // Tag enviar-sedex (08/12/2026, Rodrigo #9884): a Bárbara decidiu Sedex pra cliente com data. O robô no
+    // "Automático" compra Sedex sem ninguém lembrar de trocar o serviço na hora de gerar a etiqueta.
+    servico_cliente: sedexForcado(o) ? '03220' : servicoCliente(sl.title),
     cobrado,
     valor: num(o.currentTotalPriceSet && o.currentTotalPriceSet.shopMoney && o.currentTotalPriceSet.shopMoney.amount),
     peso_g: peso,
     peso_kg: pesoEtiquetaKg(peso),
     pecas: pecasAEnviar,
     saco: sacoDoPedido(peso, pecasAEnviar),
-    regra: regraDoPedido(cobrado, sl.title),
+    regra: sedexForcado(o) ? 'cliente' : regraDoPedido(cobrado, sl.title),
     pago: ['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus) && !o.cancelledAt,
     itens: aEnviar
       .map(n => ({
