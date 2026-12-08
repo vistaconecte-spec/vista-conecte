@@ -220,9 +220,20 @@ export async function onRequestGet({ request, env }) {
     }
 
     if (acao === 'diagnostico' || acao === 'emitir') {
-      const ref = q.get('pedido');
-      if (!ref) return json({ erro: 'falta ?pedido=' }, 400);
+      // &shopify_id=<id do pedido na Shopify> (08/12/2026): o robô da Frenet emite a nota que falta na hora de montar
+      // a etiqueta (o cron do GitHub chega a atrasar 13 h). Ele só conhece o pedido da Shopify; o Bling guarda esse id
+      // em numeroLoja. Todas as travas continuam valendo.
+      if (!q.get('pedido') && !/^\d{6,}$/.test(q.get('shopify_id') || '')) return json({ erro: 'falta ?pedido= (ou &shopify_id=)' }, 400);
       const token = await tokenValido(env);
+      let ref = q.get('pedido');
+      if (!ref) {
+        const achados = ((await bling(env, `/pedidos/vendas?numerosLojas[]=${q.get('shopify_id')}`, { token })).data || [])
+          .filter(p => String(p.numeroLoja) === q.get('shopify_id'));
+        if (!achados.length) return json({ decisao: { emitir: false, motivos: ['pedido ainda não chegou no Bling'] }, emitido: false });
+        if (achados.length > 1) return json({ decisao: { emitir: false, motivos: ['mais de um pedido no Bling com este id da Shopify'] }, emitido: false });
+        ref = String(achados[0].id);
+        await esperar(PAUSA_MS);
+      }
       const d = await diagnosticar(env, token, ref, q.get('ignorar_nota'));
       const saida = { decisao: d.decisao, resumo: d.resumo || null };
       if (acao === 'diagnostico' || q.get('confirmar') !== '1' || !d.decisao.emitir) {
