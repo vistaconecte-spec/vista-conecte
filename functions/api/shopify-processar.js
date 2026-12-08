@@ -35,7 +35,8 @@ export function avaliar(o, et) {
   if (!o) return { acao: 'pular', motivo: 'pedido não encontrado na Shopify' };
   const cod = normCod(et.codigo);
   if (!/^[A-Z0-9]{8,13}$/.test(cod)) return { acao: 'pular', motivo: 'código de rastreio estranho: ' + et.codigo };
-  const jaTem = (o.fulfillments || []).flatMap(f => f.trackingInfo || []).map(t => normCod(t.number));
+  // 08/12/2026 (#9688): envio cancelado não conta; a etiqueta guardada de um envio desfeito volta a ser usada
+  const jaTem = (o.fulfillments || []).filter(f => f.status !== 'CANCELLED').flatMap(f => f.trackingInfo || []).map(t => normCod(t.number));
   if (jaTem.includes(cod)) return { acao: 'ja_processado', motivo: 'já está na Shopify com este código' };
   if (o.cancelledAt) return { acao: 'pular', motivo: 'pedido cancelado' };
   if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus)) return { acao: 'pular', motivo: 'pagamento ' + o.displayFinancialStatus };
@@ -60,7 +61,7 @@ const QUERY = `query($q: String) {
   orders(first: 5, query: $q) { edges { node {
     id name cancelledAt displayFinancialStatus displayFulfillmentStatus tags
     shippingAddress { name firstName lastName city }
-    fulfillments { trackingInfo { number } }
+    fulfillments { status trackingInfo { number } }
     fulfillmentOrders(first: 10) { edges { node { id status lineItems(first: 50) { edges { node { remainingQuantity } } } } } }
   } } }
 }`;

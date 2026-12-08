@@ -36,6 +36,8 @@ ok('pedido pago, sem envio, mesma pessoa → processar', api.avaliar(pedido(), e
 ok('conta as peças a enviar', api.avaliar(pedido(), et).itens, 2);
 ok('já tem este código → ja_processado (não processa de novo)',
   api.avaliar(pedido({ displayFulfillmentStatus: 'FULFILLED', fulfillments: [{ trackingInfo: [{ number: 'pvzk5bo4' }] }] }), et).acao, 'ja_processado');
+ok('envio cancelado com o mesmo código não conta (#9688, 08/12/2026)',
+  api.avaliar(pedido({ fulfillments: [{ status: 'CANCELLED', trackingInfo: [{ number: 'pvzk5bo4' }] }] }), et).acao, 'processar');
 ok('processado com outro código → pular', api.avaliar(pedido({ displayFulfillmentStatus: 'FULFILLED', fulfillments: [{ trackingInfo: [{ number: 'XYZ12345' }] }] }), et).acao, 'pular');
 ok('cancelado → pular', api.avaliar(pedido({ cancelledAt: '2026-10-20' }), et).acao, 'pular');
 ok('pagamento pendente → pular', api.avaliar(pedido({ displayFinancialStatus: 'PENDING' }), et).acao, 'pular');
