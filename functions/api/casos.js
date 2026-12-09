@@ -466,7 +466,8 @@ async function executar(env, b, agora = Date.now()) {
     // de estorno ou dinheiro definitivo, que é este botão.
     if (casoId) await db.send('PATCH', `wati_sac_casos?id=eq.${casoId}`, { responsavel: 'Bárbara', atualizado_at: new Date(agora).toISOString() }, 'return=minimal').catch(() => {});
     let avisada = false;
-    if (env.CASOS_AVISO_WA) {
+    // sem_aviso: pedido feito pela triagem automática; o resumo do celular junta todos numa mensagem só (09/12/2026)
+    if (env.CASOS_AVISO_WA && b.sem_aviso !== true) {
       try { avisada = !(await enviarModeloDaLoja(env, env.CASOS_AVISO_WA, TEMPLATE_ALERTA, [aviso.slice(0, 900)])).erro; } catch (_) {}
     }
     return { ok: true, feito: 'pedido enviado para a Bárbara' + (avisada ? ' (avisada no WhatsApp)' : ' (aviso no WhatsApp não saiu, ela vê no painel)'), id };
