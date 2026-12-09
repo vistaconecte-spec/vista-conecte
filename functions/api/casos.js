@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, notaNoPedido,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 import { avisarBarbara } from '../_aviso-barbara.js';
@@ -403,7 +403,7 @@ async function executar(env, b, agora = Date.now()) {
     if (pedido) {
       const o = await pedidoBruto(env, pedido);
       if (!o) return { ok: false, erro: 'pedido #' + pedido + ' não achado' };
-      const r = await shop(env, `orders/${o.id}.json`, { method: 'PUT', body: JSON.stringify({ order: { id: o.id, note: `[${dia}] ${texto}\n` + (o.note || '') } }) });
+      const r = await shop(env, `orders/${o.id}.json`, { method: 'PUT', body: JSON.stringify({ order: { id: o.id, note: notaNoPedido(`[${dia}] ${texto}`, o.note) } }) });
       if (!r.ok) throw new Error('Shopify não gravou a observação: ' + r.status);
     }
     await registrar(env, { caso_id: casoId, pedido, tipo: 'anotar', texto, em: new Date(agora).toISOString() });

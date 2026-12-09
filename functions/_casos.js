@@ -784,3 +784,18 @@ export const FERRAMENTAS = [
       }) },
     }) },
 ];
+
+// Observação do pedido na Shopify tem teto de 5.000 letras: passou disso, ela devolve 422 e a nota nova não entra
+// (09/12/2026, Paula #9943 e Joseane #9328). A nota nova entra inteira no topo; o que encolhe são as antigas da Vi
+// ([SAC ...]), da mais velha para a mais nova, e só depois as outras. O texto completo continua no caso.
+export function notaNoPedido(nova, antiga, teto = 4900) {
+  const linhas = String(antiga || '').split('\n');
+  const curta = l => l.length > 140 ? l.slice(0, 139).trimEnd() + '…' : l;
+  const junta = () => [nova, ...linhas].join('\n');
+  const daVi = l => /^\[SAC /.test(l);
+  // as da Vi vêm em ordem de data; as da equipe, a mais nova em cima
+  const todas = linhas.map((_, i) => i);
+  const ordem = [...todas.filter(i => daVi(linhas[i])), ...todas.filter(i => !daVi(linhas[i])).reverse()];
+  for (const i of ordem) { if (junta().length <= teto) break; linhas[i] = curta(linhas[i]); }
+  return junta().slice(0, teto);
+}

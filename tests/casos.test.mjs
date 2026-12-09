@@ -581,5 +581,19 @@ console.log('\nTriagem automática dos casos abertos (09/12/2026)');
   ok('tudo resolvido não segura', C.travasDoCaso({ aprovacoes: [{ status: 'feito' }], devolucoes_no_painel: [{ lista: 'estorno ou crédito', etapa: 'concluido' }, { lista: 'troca ou devolução', status: 'resolvido' }], pedidos: [{ da_cliente: true, envio: 'fulfilled' }] }), []);
 }
 
+console.log('\nObservação do pedido no teto da Shopify (09/12/2026)');
+{
+  const sac = n => `[SAC 0${n}/12 10:00] nota ${n} ` + 'x'.repeat(1210);
+  const velha = ['[11/11] nota da equipe', sac(1), sac(2), sac(3), sac(4)].join('\n');
+  const r = C.notaNoPedido('[09/12] não enviar o preto', velha);
+  const l = r.split('\n');
+  ok('cabe no teto', r.length <= 4900, true);
+  ok('a nova vai inteira no topo', l[0], '[09/12] não enviar o preto');
+  ok('encolhe a mais velha', l[2].length, 140);
+  ok('guarda a mais nova inteira', l[5], sac(4));
+  ok('nenhuma nota some', l.length, 6);
+  ok('observação curta não muda', C.notaNoPedido('a', 'b\nc'), 'a\nb\nc');
+}
+
 console.log(`\n${total - falhas}/${total} passaram`);
 if (falhas) process.exit(1);
