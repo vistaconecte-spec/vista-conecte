@@ -8945,6 +8945,38 @@ function crtSeloNova(at, agora) {
   return ` <span class="crt-nova">NOVA · ${dia(t)}</span>`;
 }
 
+// A aba separa as fichas POR LEVA (09/12/2026, pedido da Bárbara). Leva = o dia em que a ficha
+// entrou no corte, e o nome dela é essa data. O número da vaga (1, 2 ou 3) não serve de nome: é
+// só a posição no cadastro, reaproveitada a cada compra, e não diz qual leva é mais antiga.
+// Ordem: piloto na frente, depois da leva mais antiga para a mais nova. Dentro da leva vale a
+// ordem que a lista já traz (tarja de prioridade primeiro).
+function crtGruposDeLeva(levas, agora) {
+  const tz = 'America/Sao_Paulo';
+  const iso = t => new Date(t).toLocaleDateString('en-CA', { timeZone: tz });
+  const hoje = iso(agora || Date.now()), ontem = iso((agora || Date.now()) - 86400000);
+  const grupos = new Map();
+  levas.forEach(l => {
+    const t = l.at ? new Date(l.at).getTime() : NaN;
+    const dia = isNaN(t) ? '' : iso(t);
+    const id = l.piloto ? 'piloto' : (dia || 'sem-data');
+    if (!grupos.has(id)) {
+      const br = dia ? dia.slice(8) + '/' + dia.slice(5, 7) : '';
+      grupos.set(id, {
+        id, fichas: [], pecas: 0,
+        titulo: l.piloto ? 'PILOTO' : br ? 'LEVA DE ' + br : 'LEVA SEM DATA',
+        quando: l.piloto ? 'cortar na frente de tudo'
+          : dia === hoje ? 'entrou hoje' : dia === ontem ? 'entrou ontem'
+          : br ? new Date(dia + 'T12:00:00Z').toLocaleDateString('pt-BR', { weekday: 'long', timeZone: tz }) : '',
+        nova: !l.piloto && (dia === hoje || dia === ontem),
+      });
+    }
+    const g = grupos.get(id);
+    g.fichas.push(l); g.pecas += l.total;
+  });
+  const peso = g => g.id === 'piloto' ? '0' : g.id === 'sem-data' ? '1' : g.id;
+  return [...grupos.values()].sort((a, b) => peso(a) < peso(b) ? -1 : peso(a) > peso(b) ? 1 : 0);
+}
+
 function renderCorte() {
   const el    = document.getElementById('corte-lista');
   const compraEl = document.getElementById('corte-compra');
@@ -9058,7 +9090,14 @@ function renderCorte() {
   // grade daquele modelo, em vez de procurá-lo na Confecção. Só para a DONA — o aparelho do
   // cortador não alcança pedido, cliente nem preço, e é isso que a tela do modelo mostra.
   const podeAbrir = !ehPerfilOficina();
-  el.innerHTML = '<div class="crt-grid">' + levas.map((l, pos) => {
+  const grupos = crtGruposDeLeva(levas);
+  const nFichas = n => `${n} ficha${n === 1 ? '' : 's'}`, nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
+  // Resumo no topo: quantas levas há e quanto tem em cada uma; tocar leva até ela.
+  const resumo = grupos.length < 2 ? '' : '<div class="crt-levas-nav">' + grupos.map(g =>
+    `<button class="crt-leva-chip${g.nova ? ' nova' : ''}" onclick="document.getElementById('crt-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+       <b>${esc(g.titulo)}</b><span>${nFichas(g.fichas.length)} · ${nPecas(g.pecas)}</span>
+     </button>`).join('') + '</div>';
+  const cardHTML = l => {
     const cor = '#7C3AED'; // roxo do "Em corte", igual ao resto do app
     const prazoTxt = l.prazo ? new Date(l.prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
     return `
@@ -9068,7 +9107,9 @@ function renderCorte() {
             <!-- SEM o selo "2ª LEVA" aqui (pedido da Bárbara, 29/08/2026): para quem corta,
                  leva 1 e 2ª leva são a mesma coisa — um monte de peça para cortar. O número
                  da leva é conversa de produção, e no card só somava ruído ao lado do nome.
-                 Continua onde tem consequência: no FATURAMENTO do corte, em que cada leva é
+                 Desde 09/12/2026 quem separa uma leva da outra é o bloco "LEVA DE dd/mm" em
+                 volta das fichas (crtGruposDeLeva), com a data em vez do número da vaga.
+                 O número continua onde tem consequência: no FATURAMENTO do corte, em que cada leva é
                  uma cobrança separada e duas linhas do mesmo modelo ficariam idênticas. -->
             <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${l.ordem === 1 ? ' crt-pos-1' : ''}">${l.ordem}º</span>` : ''}${podeAbrir
               ? `<span class="dash-link" onclick="selectModel(null,'${l.key}')" title="Abrir ${esc(l.nome)}">${esc(l.nome)}</span>`
@@ -9123,7 +9164,15 @@ function renderCorte() {
           </table>
         </div>
       </div>`;
-  }).join('') + '</div>' + crtHistoricoHTML();
+  };
+  el.innerHTML = resumo + grupos.map(g => `
+    <section class="crt-leva${g.nova ? ' nova' : ''}" id="crt-leva-${g.id}">
+      <div class="crt-leva-hd">
+        <div class="crt-leva-tit">${esc(g.titulo)}${g.nova ? ' <span class="crt-nova">NOVA</span>' : ''}</div>
+        <div class="crt-leva-sub">${[g.quando, nFichas(g.fichas.length), nPecas(g.pecas)].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div class="crt-grid">${g.fichas.map(cardHTML).join('')}</div>
+    </section>`).join('') + crtHistoricoHTML();
 }
 
 // ─── ABA COSTURA ─────────────────────────────────────────────────────────────
@@ -14029,6 +14078,10 @@ async function gerarFicha(keyArg, levaArg) {
   const prodTotal = prodTots.reduce((a,b) => a+b, 0);
 
   const hoje = new Date().toLocaleDateString('pt-BR');
+  // Mesma data que separa as levas na aba CORTE: é o que casa o papel com a tela.
+  const levaAt = saved['status' + sfx(leva) + '_at'];
+  const levaDe = status === 'Em corte' && levaAt && !isNaN(new Date(levaAt))
+    ? new Date(levaAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
   const prazoFmt = prazo ? new Date(prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
 
   // CADA TAMANHO vira um PAR de colunas: o que foi pedido e, colado nele, uma casa VAZIA
@@ -14178,7 +14231,7 @@ async function gerarFicha(keyArg, levaArg) {
       <div class="brand-mark">Vista Conecte &nbsp;•&nbsp; Gestão de Confecção</div>
       <div class="ficha-titulo">FICHA TÉCNICA</div>
       ${piloto ? '<div class="ficha-piloto">Piloto — peça de prova</div>' : ''}
-      <div class="ficha-leva">${leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}</div>
+      <div class="ficha-leva">${leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}${levaDe ? ' · LEVA DE ' + levaDe : ''}</div>
     </div>
     <div class="header-meta">
       <div>Data <strong>${hoje}</strong></div>
