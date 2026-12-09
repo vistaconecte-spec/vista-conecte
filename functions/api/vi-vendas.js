@@ -19,7 +19,7 @@ export function resumir(linhas) {
   const obj = {};
   for (const l of linhas.filter(x => x.tipo === 'venda')) {
     // sem motivo dito e "sumiu" são a mesma coisa para quem lê: ela parou sem explicar
-    const ks = (l.objecoes || []).length ? l.objecoes : (l.pedido ? [] : ['sumiu']);
+    const ks = l.pedido ? (l.objecoes || []).filter(k => k !== 'sumiu') : (l.objecoes || []).length ? l.objecoes : ['sumiu'];
     for (const k of new Set(ks)) {
       const o = (obj[k] ||= { objecao: k, perdidas: 0, valor: 0, compraram: 0 });
       if (l.pedido) o.compraram++; else { o.perdidas++; o.valor += Number(l.valor) || 0; }

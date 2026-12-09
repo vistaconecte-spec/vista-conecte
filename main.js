@@ -3549,7 +3549,7 @@ function vndPeriodo() {
 const VV_OBJ = { prazo: 'Prazo de entrega', preco: 'Preço', frete: 'Frete', tamanho: 'Dúvida de tamanho', falta_peca: 'Não tinha a peça', pagamento: 'Pagamento', confianca: 'Confiança na loja', vai_pensar: 'Vai pensar', sumiu: 'Não disse o motivo', atendimento: 'Atendimento' };
 const VV_ORIGEM = { conversa: 'fechou com a Vi', link: 'link da Vi', equipe: 'equipe fechou', site: 'comprou no site' };
 let vvDados = null, vvFiltro = { quem: 'abertas', obj: null };
-const vvObjecoes = l => (l.objecoes || []).length ? l.objecoes : (l.pedido ? [] : ['sumiu']);
+const vvObjecoes = l => l.pedido ? (l.objecoes || []).filter(o => o !== 'sumiu') : (l.objecoes || []).length ? l.objecoes : ['sumiu'];
 async function vvCarregar() {
   const st = document.getElementById('vv-status');
   const dias = document.getElementById('vv-dias').value;
@@ -3577,7 +3577,7 @@ function vvRender() {
   const max = Math.max(1, ...s.objecoes.map(o => o.perdidas));
   document.getElementById('vv-objecoes').innerHTML = s.objecoes.filter(o => o.perdidas).map(o => {
     const on = vvFiltro.obj === o.objecao;
-    return `<button class="vv-obj" aria-pressed="${on}" onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver essas clientes">
+    return `<button class="vv-obj" aria-pressed="${on}" onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver essas clientes" aria-label="${csEsc(VV_OBJ[o.objecao] || o.objecao)}, ${o.perdidas}">
       <span style="font-weight:600">${csEsc(VV_OBJ[o.objecao] || o.objecao)}</span><span class="vv-barra"><i style="width:${o.perdidas / max * 100}%"></i></span>
       <span class="vv-num"><b>${o.perdidas}</b> · ${fmtBRL(o.valor)}${o.compraram ? ` · ${o.compraram} ${o.compraram === 1 ? 'comprou' : 'compraram'} mesmo assim` : ''}</span></button>`;
   }).join('') || '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente parada nesse período.</div>';
@@ -3589,7 +3589,7 @@ function vvRender() {
   document.getElementById('vv-lista').innerHTML = lista.map(l => {
     const quando = new Date(l.pedido_em || l.ultima_cliente_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const valor = l.pedido ? l.pedido_valor : l.valor;
-    return `<div class="vv-linha"><div><strong>${csEsc(l.nome || 'Cliente')}</strong> <span style="color:var(--text-sec)">final ${csEsc(String(l.wa_id).slice(-4))} · ${quando}</span></div>
+    return `<div class="vv-linha"><div><strong>${csEsc(/\p{L}/u.test(l.nome || '') ? l.nome : 'Cliente')}</strong> <span style="color:var(--text-sec)">final ${csEsc(String(l.wa_id).slice(-4))} · ${quando}</span></div>
       <div class="vv-num"><b>${valor ? fmtBRL(Number(valor)) : 'sem valor'}</b></div>
       <div>${l.pedido ? `<span class="vv-tag ok">${csEsc(l.pedido)} · ${csEsc(VV_ORIGEM[l.origem] || 'comprou')}</span>` : ''}${vvObjecoes(l).map(o => `<span class="vv-tag">${csEsc(VV_OBJ[o] || o)}</span>`).join('')} ${csEsc(l.pecas || '')}</div>
       <div style="text-align:right"><button class="btn-outline" style="font-size:11px;padding:4px 10px;white-space:nowrap" data-wa="${csEsc(l.wa_id)}" onclick="csAbrirConversa(this.dataset.wa)"><i class="ti ti-message-circle"></i> Abrir conversa</button></div>

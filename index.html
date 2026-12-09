@@ -987,7 +987,7 @@
               .vv-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:12px; }
               .vv-cards .metric { display:block; }
               .vv-cards .vv-sub { font-size:11px; color:var(--text-sec); margin-top:5px; }
-              .vv-obj { display:grid; grid-template-columns:minmax(110px,170px) 1fr minmax(150px,auto); gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
+              .vv-obj { display:grid; grid-template-columns:170px 1fr 270px; gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
               .vv-obj:hover, .vv-obj[aria-pressed="true"] { background:rgba(124,58,237,.08); }
               .vv-barra { height:10px; border-radius:5px; background:rgba(60,50,90,.07); overflow:hidden; }
               .vv-barra i { display:block; height:100%; border-radius:5px; background:#7C3AED; }
@@ -1001,7 +1001,7 @@
               .vv-linha .vv-frase { font-style:italic; color:var(--text); }
               .vv-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(124,58,237,.1); color:#5B21B6; margin-right:4px; }
               .vv-tag.ok { background:rgba(21,128,61,.12); color:#15803d; }
-              @media (max-width:640px) { .vv-obj { grid-template-columns:1fr auto; } .vv-barra { grid-column:1 / -1; grid-row:2; } }
+              @media (max-width:640px) { .vv-obj { grid-template-columns:auto 1fr; } .vv-barra { grid-column:1 / -1; grid-row:2; } }
             </style>
             <div class="card">
               <div class="card-header">
@@ -1097,7 +1097,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026120907"></script>
+<script src="main.js?v=2026120908"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>
