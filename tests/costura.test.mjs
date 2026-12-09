@@ -132,8 +132,8 @@ new Function(
   'crtPrioridade', 'crtPrioridadeDe', 'crtMotivoHTML', 'crtRegistro', 'crtTotalDe',
   'comprandoTecidoConsolidado', 'renderPagamentoCostura', 'renderFaturamento',
   extrair('avisoLinhaHTML') + '\n' + extrair('avisoCardHTML') + '\n'
-    + extrair('crtEntradaNoCorte') + extrair('crtDiaDaLeva') + '\n' + extrair('crtAguardaTecido') + '\n' + extrair('crtGruposDeLeva') + '\n'
-    + "const CORTE_TECIDO_KEY = 'corte-tecido';" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
+    + extrair('crtEntradaNoCorte') + extrair('crtDiaDaLeva') + '\n' + extrair('crtAguardaTecido') + '\n' + extrair('cstNumerarLevas') + extrair('cstSomarModelos') + extrair('cstPorNumero') + '\n'
+    + "const CORTE_TECIDO_KEY = 'corte-tecido', CST_COMPLEMENTO = 10; var cstNumeros = {};" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
 )(MODELOS, { 'conj-boho': [] },
   k => salvos[k.replace('vc:', '')] || null,
   def => def.tamanhos || ['PP', 'P', 'M', 'G', 'GG'],
@@ -160,13 +160,19 @@ ok('nenhum deles abre sozinho', /<details[^>]*\bopen\b/.test(avisos), false);
 ok('fechado já mostra o total de peças de cada etapa',
    [/aviso-tot">5 peças/.test(avisos), /aviso-tot">10 peças/.test(avisos)], [true, true]);
 ok('e a frase fica VISÍVEL antes do toque — dentro do <summary>',
-   /<summary[\s\S]*?Ainda falta o Anselmo cortar, não é para costurar\.[\s\S]*?<\/summary>/.test(avisos), true);
+   /<summary[\s\S]*?Ainda vai ser cortado pelo Anselmo\.[\s\S]*?<\/summary>/.test(avisos), true);
 ok('aberto, só nome e total: sem grade de tamanho',
    /aviso-lin[\s\S]*?Saia Midi[\s\S]*?5 peças/.test(avisos) && !/<table/.test(avisos), true);
-// Desde 09/12/2026 a leva é identificada pela data, e não pelo número da vaga no cadastro.
-ok('o que vem do corte sai separado por leva, com a data', /aviso-leva">LEVA (DE \d\d\/\d\d|SEM DATA) · /.test(avisos), true);
-ok('e o que está com ela, em bloco com o nome da leva', /crt-leva-tit">LEVA DE \d\d\/\d\d</.test(html), true);
-ok('o número da vaga não aparece mais', /ª LEVA/.test(html + avisos), false);
+// Desde 09/12/2026: LEVA 1, 2, 3 por ordem de idade, com o status, e nenhuma data no nome.
+ok('o que vem do corte sai por número de leva, com o status', /<b>LEVA \d<\/b><span class="cst-status corte">NO CORTE</.test(avisos), true);
+ok('e as fichas também', /crt-leva-tit">LEVA \d<[\s\S]*?cst-status">EM COSTURA</.test(html), true);
+ok('sem "LEVA DE dd/mm" nem o número da vaga', /LEVA DE|ª LEVA/.test(html + avisos), false);
+{
+  const num = new Function('loadLocal', "const CST_COMPLEMENTO = 10; var cstNumeros = {};" + ['crtEntradaNoCorte', 'crtDiaDaLeva', 'cstNumerarLevas'].map(extrair).join('\n') + '; return cstNumerarLevas;')(() => null);
+  const l = (at, total) => ({ key: 'x' + at, leva: 1, status: 'Em corte', at: at + 'T15:00:00Z', total });
+  ok('complemento de poucas peças soma na leva anterior, não vira leva',
+     num([l('2026-12-09', 306), l('2026-12-07', 7), l('2026-12-04', 286), l('2026-12-02', 10)]).map(x => x.num), [3, 2, 2, 1]);
+}
 ok('o card de baixo fica só com as fichas', /TECIDO SENDO COMPRADO|VEM POR AÍ/.test(html), false);
 ok('a ficha traz a cor e a quantidade por tamanho', /Areia[\s\S]*?>1</.test(html), true);
 ok('o botão da ficha é discreto: sem o fundo preto do btn-primary',

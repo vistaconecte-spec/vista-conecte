@@ -9424,6 +9424,48 @@ function abrirCostura(item) {
   closeSidebar();
 }
 
+// LEVA 1, 2, 3 NA ABA DA COSTUREIRA (09/12/2026, pedido da Bárbara: com a data no nome o quadro
+// ficou uma sopa de datas). Número = ordem de idade entre tudo o que está em costura ou no
+// corte: 1 é a mais antiga, a que se termina primeiro. NÃO é a vaga do cadastro (prod2/prod3).
+//
+// Complemento não é leva: a compra entra num dia e, nos seguintes, entram umas poucas peças a
+// mais da mesma compra. Dia com menos de CST_COMPLEMENTO peças soma na leva anterior. Foi o que
+// fez aparecer uma "leva de 07/12" com 6 peças que ninguém sabia o que era.
+const CST_COMPLEMENTO = 10;
+var cstNumeros = {}; // 'modelo|vaga' → número na tela; a ficha impressa usa o mesmo
+function cstNumerarLevas(todas) {
+  const pecas = {};
+  todas.forEach(l => {
+    const entrada = l.status === 'Em costura' ? (crtEntradaNoCorte(l.key, l.leva, l.at) || l.at) : l.at;
+    l.dia = crtDiaDaLeva(entrada);
+    pecas[l.dia] = (pecas[l.dia] || 0) + l.total;
+  });
+  const numero = {};
+  let n = 0;
+  Object.keys(pecas).sort().forEach(dia => {
+    if (n === 0 || pecas[dia] >= CST_COMPLEMENTO) n++;
+    numero[dia] = n;
+  });
+  cstNumeros = {};
+  todas.forEach(l => { l.num = numero[l.dia]; cstNumeros[l.key + '|' + l.leva] = l.num; });
+  return todas;
+}
+// O mesmo modelo em duas fichas da mesma leva (leva + complemento) sai numa linha só.
+function cstSomarModelos(fichas) {
+  const m = new Map();
+  fichas.forEach(l => { const x = m.get(l.key); if (x) x.total += l.total; else m.set(l.key, { nome: l.nome, total: l.total }); });
+  return [...m.values()];
+}
+// [{ num, fichas, pecas, esperando }] da leva 1 em diante, mantendo a ordem da lista.
+function cstPorNumero(levas) {
+  const g = {};
+  levas.forEach(l => {
+    const x = g[l.num] || (g[l.num] = { num: l.num, fichas: [], pecas: 0, esperando: 0 });
+    x.fichas.push(l); x.pecas += l.total; if (l.aguarda) x.esperando++;
+  });
+  return Object.values(g).sort((a, b) => a.num - b.num);
+}
+
 function renderCostura() {
   const el    = document.getElementById('costura-lista');
   const totEl = document.getElementById('costura-total');
@@ -9450,6 +9492,7 @@ function renderCostura() {
   // daqui em 15/08: é número de conferência do corte, e nesta tela vira ruído sobre um card
   // que ela abre só para saber o que está por vir.
   const emCorte = cstLevasDe('Em corte').sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1));
+  cstNumerarLevas(levas.concat(emCorte));
 
   // 3. TECIDO EM COMPRA — um total só, agrupado por tecido, igual à aba CORTE.
   const compra = comprandoTecidoConsolidado();
@@ -9471,13 +9514,11 @@ function renderCostura() {
   // Bárbara (15/08) — na aba de costura toda ficha está em costura, e o tecido é assunto de
   // quem compra e de quem corta, não de quem monta a peça.
   //
-  // SEPARADA POR LEVA (09/12/2026, pedido da Bárbara: a Elizete perguntava o que era de qual
-  // leva). O nome é o mesmo da aba CORTE, o dia em que a leva entrou no corte; o selo "2ª LEVA" era a posição no
-  // cadastro e não dizia nada para ela: o resto da leva velha aparecia no meio da nova.
+  // Separada por LEVA 1, 2, 3 (ver cstNumerarLevas), cada bloco com o status. Sem data nenhuma.
   const fichaHTML = l => {
     const prazoTxt = l.prazo ? new Date(l.prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '';
     const meta = [
-      l.dias !== null ? `há ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}` : '',
+      l.dias ? `há ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}` : '',
       prazoTxt ? esc(prazoTxt) : '',
     ].filter(Boolean).join(' · ');
     return `
@@ -9485,7 +9526,7 @@ function renderCostura() {
         <div class="cst-ficha-hd">
           <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${l.ordem === 1 ? ' crt-pos-1' : ''}">${l.ordem}º</span>` : ''}${esc(l.nome)}</div>
           ${l.prioritaria ? crtMotivoHTML(l.p, 'COSTURAR PRIMEIRO') : ''}
-          <div class="crt-meta">${meta}</div>
+          ${meta ? `<div class="crt-meta">${meta}</div>` : ''}
           <div class="cst-ficha-acoes">
             <div class="crt-big">${l.total}<span> ${l.total === 1 ? 'peça' : 'peças'}</span></div>
             <button class="btn-outline" style="font-size:11px;padding:5px 10px" onclick="gerarFicha('${l.key}',${l.leva})">
@@ -9512,22 +9553,13 @@ function renderCostura() {
         </div>
       </div>`;
   };
-  const nFichas = n => `${n} ficha${n === 1 ? '' : 's'}`, nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
-  const diaBr = at => new Date(at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
-  const grupos = crtGruposDeLeva(levas.map(l => ({ ...l, costura_at: l.at, at: crtEntradaNoCorte(l.key, l.leva, l.at) || l.at })));
-  grupos.forEach(g => {
-    const cortes = [...new Set(g.fichas.map(l => l.costura_at).filter(Boolean).sort().map(diaBr))];
-    g.quando = cortes.length ? 'cortada em ' + cortes.join(' e ') : '';
-  });
-  const fichas = (grupos.length < 2 ? '' : '<div class="crt-levas-nav">' + grupos.map(g =>
-      `<button class="crt-leva-chip" onclick="document.getElementById('cst-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
-         <b>${esc(g.titulo)}</b><span>${nFichas(g.fichas.length)} · ${nPecas(g.pecas)}</span>
-       </button>`).join('') + '</div>')
-    + grupos.map(g => `
-    <section class="crt-leva" id="cst-leva-${g.id}">
+  const nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
+  const fichas = cstPorNumero(levas).map(g => `
+    <section class="crt-leva">
       <div class="crt-leva-hd">
-        <div class="crt-leva-tit">${esc(g.titulo)}</div>
-        <div class="crt-leva-sub">${[g.quando, nFichas(g.fichas.length), nPecas(g.pecas)].filter(Boolean).join(' · ')}</div>
+        <div class="crt-leva-tit">LEVA ${g.num}</div>
+        <span class="cst-status">EM COSTURA</span>
+        <div class="cst-leva-pc">${nPecas(g.pecas)}</div>
       </div>
       <div class="crt-grid">${g.fichas.map(fichaHTML).join('')}</div>
     </section>`).join('');
@@ -9539,17 +9571,18 @@ function renderCostura() {
     + '</div>';
 
   const cortePecas = emCorte.reduce((s, l) => s + l.total, 0);
-  // O que vem do corte também separado por leva, com o MESMO nome que o Anselmo vê na aba dele:
-  // assim "a leva de 09/12" é a mesma coisa na conversa dos dois.
+  // Mesmo número de leva das fichas. "Esperando tecido" quando a maior parte da leva espera.
   emCorte.forEach(l => { l.aguarda = crtAguardaTecido(l.key, l.at); });
-  const vindo = crtGruposDeLeva(emCorte);
-  const esperaTxt = g => !g.esperando ? '' : g.esperando === g.fichas.length ? ', esperando tecido' : ', parte esperando tecido';
+  const vindo = cstPorNumero(emCorte);
+  const linhaLeva = g => {
+    const espera = g.esperando > g.fichas.length / 2;
+    return `<span class="cst-vem"><b>LEVA ${g.num}</b><span class="cst-status ${espera ? 'espera' : 'corte'}">${espera ? 'ESPERANDO TECIDO' : 'NO CORTE'}</span><span class="cst-leva-pc">${nPecas(g.pecas)}</span></span>`;
+  };
   const blocoCorte = emCorte.length === 0 ? '' : avisoCardHTML(
-    'ti-scissors', 'VEM POR AÍ — NO CORTE', cortePecas,
-    'Ainda falta o Anselmo cortar, não é para costurar.<br>'
-      + vindo.map(g => `<b>${esc(g.titulo)}</b> com ${nPecas(g.pecas)}${esperaTxt(g)}`).join('<br>'),
-    vindo.map(g => `<div class="aviso-leva">${esc(g.titulo)} · ${nPecas(g.pecas)}${esperaTxt(g)}</div>`
-      + g.fichas.map(l => avisoLinhaHTML(esc(l.nome), '', l.total)).join('')).join(''));
+    'ti-scissors', 'VEM POR AÍ', cortePecas,
+    'Ainda vai ser cortado pelo Anselmo.' + vindo.map(linhaLeva).join(''),
+    vindo.map(g => `<div class="aviso-leva">LEVA ${g.num}</div>`
+      + cstSomarModelos(g.fichas).map(l => avisoLinhaHTML(esc(l.nome), '', l.total)).join('')).join(''));
 
   // Mesmo formato do card do corte — é a etapa anterior a ele, e ler as duas do mesmo jeito
   // é o que deixa a fila óbvia: comprando tecido → no corte → na minha máquina.
@@ -14215,9 +14248,9 @@ async function gerarFicha(keyArg, levaArg) {
 
   const hoje = new Date().toLocaleDateString('pt-BR');
   // Mesma data que separa as levas na aba CORTE: é o que casa o papel com a tela.
-  const etapaAt = saved['status' + sfx(leva) + '_at'];
-  const levaAt = (status === 'Em costura' && crtEntradaNoCorte(key, leva, etapaAt)) || etapaAt;
-  const levaDe = (status === 'Em corte' || status === 'Em costura') && levaAt && !isNaN(new Date(levaAt))
+  const levaAt = saved['status' + sfx(leva) + '_at'];
+  const numCst = status === 'Em costura' && typeof cstNumeros !== 'undefined' && cstNumeros[key + '|' + leva];
+  const levaDe = status === 'Em corte' && levaAt && !isNaN(new Date(levaAt))
     ? new Date(levaAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
   const prazoFmt = prazo ? new Date(prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
 
@@ -14368,7 +14401,7 @@ async function gerarFicha(keyArg, levaArg) {
       <div class="brand-mark">Vista Conecte &nbsp;•&nbsp; Gestão de Confecção</div>
       <div class="ficha-titulo">FICHA TÉCNICA</div>
       ${piloto ? '<div class="ficha-piloto">Piloto — peça de prova</div>' : ''}
-      <div class="ficha-leva">${leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}${levaDe ? ' · LEVA DE ' + levaDe : ''}</div>
+      <div class="ficha-leva">${numCst ? 'LEVA ' + numCst : leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}${levaDe ? ' · LEVA DE ' + levaDe : ''}</div>
     </div>
     <div class="header-meta">
       <div>Data <strong>${hoje}</strong></div>
