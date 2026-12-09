@@ -4252,6 +4252,7 @@ const PORTAL_PREFIXO = 'troca-portal:';
 function portalParaListas(docs) {
   const ret = [], est = [];
   const dataBR = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); };
+  const freteDe = (doc, n) => (n === 0 ? Number(doc.frete_devolver) || 0 : 0);
   (docs || []).forEach(doc => {
     if (!doc || !doc.id || !String(doc.id).startsWith(PORTAL_PREFIXO)) return;
     (doc.itens || []).forEach((it, n) => {
@@ -4275,9 +4276,11 @@ function portalParaListas(docs) {
           ...base,
           forma: it.tipo, // 'credito' | 'devolucao'
           pecas: `${peca} — pedido ${doc.pedido || ''}`,
-          valor: Math.round((Number(it.valor_unit) || 0) * (Number(it.qtd) || 1) * 100) / 100,
+          // frete_devolver (09/12/2026): pedido inteiro devolvido nos 7 dias volta com o frete, somado na 1ª peça
+          valor: Math.round(((Number(it.valor_unit) || 0) * (Number(it.qtd) || 1) + freteDe(doc, n)) * 100) / 100,
           codigo_devolucao: '',
-          motivo: (it.tipo === 'credito' ? 'Crédito na loja' : 'Dinheiro de volta') + ' · ' + motivo,
+          motivo: (it.tipo === 'credito' ? 'Crédito na loja' : 'Dinheiro de volta') + ' · ' + motivo
+            + (freteDe(doc, n) ? ' · com o frete de R$ ' + freteDe(doc, n).toFixed(2).replace('.', ',') : ''),
         });
       }
     });

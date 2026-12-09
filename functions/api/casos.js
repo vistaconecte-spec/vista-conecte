@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, notaNoPedido,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, marcarEncaminhadas, notaNoPedido,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 import { avisarBarbara } from '../_aviso-barbara.js';
@@ -264,6 +264,7 @@ async function abrirCaso(env, { caso_id, wa_id, pedido }, agora = Date.now()) {
   const devolucoes = listas ? devolucoesDoPainel(doc('retorno'), doc('estorno'), daCli) : null;
   // Caso 727 (11/11/2026): a cliente já postou a peça? e a peça nova foi lançada na Shopify como pedido de troca?
   const reversas = listas ? reversasDoPedido(doc('reversas-resultado'), doc('rastreio-trocas'), daCli, codigosNaConversa(msgs)) : null;
+  marcarEncaminhadas(devolucoes, reversas);
   const trocasShopify = await pedidosDeTroca(env, pedidos.filter(p => p.da_cliente).map(p => p.numero)).catch(() => null);
   const log = await lerLog(env);
   const id = caso && caso.id;

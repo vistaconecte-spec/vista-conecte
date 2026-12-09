@@ -577,6 +577,13 @@ console.log('\nTriagem automática dos casos abertos (09/12/2026)');
     { AE058992551BR: { entregue_em: '2026-11-02T12:00:00Z', postado: true }, LDI7XXFE: { postado: true, entregue_em: null } })), ['AE058992551BR', 'LDI7XXFE']);
   ok('peça removida do pedido não aparece', C.itensAtuais([{ title: 'PP', quantity: 1, current_quantity: 0 }, { title: 'P', quantity: 2, current_quantity: 1 }, { title: 'M', quantity: 1 }]).map(i => i.quantity + i.title), ['1P', '1M']);
   ok('troca em aberto segura o caso (Aline #9530)', C.travasDoCaso({ devolucoes_no_painel: [{ lista: 'troca ou devolução', status: 'pendente' }] }), ['troca ou devolução em aberto no painel']);
+  {
+    const dev = x => ({ lista: 'estorno ou crédito', pedido: '#9556', valor: 200.55, codigo: '48', ...x });
+    const trava = (x, r) => C.travasDoCaso({ devolucoes_no_painel: C.marcarEncaminhadas([dev(x)], [{ codigo: '48', ...r }]) }).length;
+    ok('devolução com o código na mão da cliente não segura o caso (Vera #9556)', [trava({}, { cliente_recebeu_codigo: true }), trava({}, { postado: true })], [0, 0]);
+    ok('peça que chegou, código não entregue ou sem valor continuam segurando', [trava({}, { postado: true, chegou_na_loja: true }), trava({ chegou_em: '2026-12-09' }, { postado: true }),
+      trava({}, {}), trava({ valor: 0 }, { postado: true }), trava({ codigo: null }, { postado: true })], [1, 1, 1, 1, 1]);
+  }
   ok('prazo vencido sem envio segura', C.travasDoCaso({ pedidos: [{ numero: '#1', da_cliente: true, envio: 'não enviado', prazo: { passou_do_prazo: true } }] }).length, 1);
   ok('tudo resolvido não segura', C.travasDoCaso({ aprovacoes: [{ status: 'feito' }], devolucoes_no_painel: [{ lista: 'estorno ou crédito', etapa: 'concluido' }, { lista: 'troca ou devolução', status: 'resolvido' }], pedidos: [{ da_cliente: true, envio: 'fulfilled' }] }), []);
 }
