@@ -10,6 +10,7 @@
 //   GET  /api/casos?aprovacoes=1    → lista de aprovações (fila da Bárbara)
 //   GET  /api/casos?abertos=1       → casos abertos do CRM da Vi (botão "Casos em aberto", sem IA)
 //   POST { acao:'assistente', messages }        → resposta do modelo (content, stop_reason)
+//   POST { acao:'triar', caso_id }              → situação do caso lida pela IA, só leitura (fechar_casos.py, de hora em hora)
 //   POST { acao:'ferramenta', nome, input }     → resultado de uma ferramenta do servidor
 //   POST { acao:'executar', tipo, ... }         → botão confirmado (em só leitura só simula)
 //   POST { acao:'decidir', id, decisao, nota }  → Bárbara aprova/recusa
@@ -21,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, TEMPLATE_ALERTA, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 
@@ -816,6 +817,29 @@ async function julgarConferir(env, msgs, caso, fatos) {
   return lido;
 }
 
+// Triagem de um caso (uma ida à Anthropic por chamada). Só lê: devolve a situação e os fatos que o fechar_casos.py confere.
+async function triar(env, casoId) {
+  if (!env.ANTHROPIC_API_KEY) return { erro: 'ANTHROPIC_API_KEY ausente' };
+  const d = await abrirCaso(env, { caso_id: casoId });
+  if (!d || !d.caso) return { erro: 'caso não encontrado' };
+  const ent = await lerDoc(env, 'hist:entregas-frenet').catch(() => null);
+  const entregas = entregasDoCaso(d, (ent && ent.dados && ent.dados.itens) || {});
+  const { wa_id, pode_fechar, janela_24h, conversa_fonte, ...resto } = d;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: MODELO, max_tokens: 4000, output_config: { effort: 'medium' }, system: JUIZ_CASO,
+      messages: [{ role: 'user', content: JSON.stringify({ ...resto, entregas_confirmadas: entregas }).slice(0, 60000) }] }),
+  });
+  if (!r.ok) return { erro: 'Anthropic ' + r.status };
+  const j = await r.json().catch(() => null);
+  const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
+  if (!lido) return { erro: 'resposta da IA sem JSON' };
+  return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
+    estorno_visto: (d.pedidos || []).some(p => p.da_cliente && ((p.estornos_shopify || []).some(x => x.valor > 0) || (p.mercado_pago && p.mercado_pago.devolvido > 0))),
+    uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
+}
+
 // ── Rota ────────────────────────────────────────────────────────────────────────
 export async function onRequestGet({ request, env }) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) return J({ erro: 'SUPABASE_SERVICE_ROLE_KEY ausente' }, 500);
@@ -856,6 +880,7 @@ export async function onRequestPost({ request, env }) {
       if (!FERRAMENTAS_SERVIDOR.includes(b.nome)) return J({ erro: 'ferramenta não é do servidor: ' + b.nome }, 400);
       return J({ resultado: await ferramenta(env, b.nome, b.input) });
     }
+    if (b.acao === 'triar') return J(ehNum(b.caso_id) ? await triar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'executar') return J(await executar(env, b));
     if (b.acao === 'decidir') return J(await decidir(env, b));
     if (b.acao === 'feito') return J(await marcarFeito(env, b));
