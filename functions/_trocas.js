@@ -169,7 +169,8 @@ export function pedidoPublico(order, docs, agora = new Date()) {
       // Avulso cuja cor não existe no produto da loja (o Cropped Canelado Cinza só existe dentro
       // do conjunto): os outros tamanhos da mesma peça entram como avulso no pedido de troca.
       const opcoes = !li.variant && !atual ? [...outrosTamanhosAvulso(li.title), ...daLoja] : daLoja;
-      const mesma = ((li.product && li.product.variants && li.product.variants.nodes) || []).find(v => v.id === atual && v.availableForSale !== false);
+      // Mesmo esgotada na loja: é a peça que ela já pagou e não recebeu certa (o Flat 34 da Sabrina está zerado)
+      const mesma = ((li.product && li.product.variants && li.product.variants.nodes) || []).find(v => v.id === atual);
       return {
         id: li.id,
         titulo: li.title,
