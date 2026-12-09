@@ -639,6 +639,11 @@ input[type=number].ci:focus {
 }
 .crt-leva.nova .crt-leva-hd { background: #15803d; }
 .crt-leva.nova .crt-card { border-color: #15803d; }
+.crt-leva.espera .crt-leva-hd { background: #fcd34d; color: #451a03; }
+.crt-card.espera, .crt-leva.nova .crt-card.espera { border-color: #d97706; }
+.crt-leva-espera { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 17px; font-weight: 800; }
+.crt-leva-chegou { font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border: 0; border-radius: var(--radius); padding: 8px 14px; background: #451a03; color: #fff; }
+.crt-espera { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; background: #fcd34d; color: #451a03; border-radius: 4px; padding: 2px 6px; vertical-align: middle; }
 .crt-leva-tit { font-size: 20px; font-weight: 800; letter-spacing: .03em; }
 .crt-leva-hd .crt-nova { background: #fff; color: #15803d; font-size: 11px; }
 .crt-leva-sub { font-size: 14px; font-weight: 600; }
@@ -650,6 +655,7 @@ input[type=number].ci:focus {
 .crt-leva-chip b { font-size: 14px; }
 .crt-leva-chip span { font-size: 12px; font-weight: 600; }
 .crt-leva-chip.nova { color: #15803d; border-color: #15803d; }
+.crt-leva-chip.espera { color: #92400e; border-color: #d97706; }
 
 /* A cor da etapa contorna o card INTEIRO (era faixa de 4px só na esquerda até 15/08):
    quem lê em pé, de longe, separa um card do outro pelo retângulo colorido. */

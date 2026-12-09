@@ -8945,6 +8945,38 @@ function crtSeloNova(at, agora) {
   return ` <span class="crt-nova">NOVA · ${dia(t)}</span>`;
 }
 
+// LEVA ESPERANDO TECIDO (09/12/2026). A leva entra no corte no dia da compra, e o tecido chega no
+// dia seguinte ou depois: nesse meio tempo a ficha existe, mas não dá para cortar, e na tela ela
+// era igual à que já tem tecido na mesa. Linha `corte-tecido` = { levas: { '2026-12-09':
+// { desde, chegou: ['mini-saia-canelada'] } } }: dia na lista = esperando; `chegou` = modelos
+// daquela leva que já podem ser cortados. Tudo chegou = o dia sai da lista.
+const CORTE_TECIDO_KEY = 'corte-tecido';
+function crtDiaDaLeva(at) {
+  const t = at ? new Date(at).getTime() : NaN;
+  return isNaN(t) ? '' : new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+function crtAguardaTecido(key, at) {
+  const d = loadLocal('vc:' + CORTE_TECIDO_KEY);
+  const leva = d && d.levas && d.levas[crtDiaDaLeva(at)];
+  return !!leva && !(leva.chegou || []).includes(key);
+}
+// Só a dona marca (a oficina só lê). Sem `key`, chegou o tecido da leva inteira.
+async function crtTecidoChegou(dia, key) {
+  if (ehPerfilOficina()) return;
+  const br = dia.slice(8) + '/' + dia.slice(5, 7);
+  const nome = key ? ((loadLocal('vc:' + key) || {}).nome || (MODELOS[key] || {}).nome || key) : '';
+  if (!confirm(key ? `Chegou o tecido do ${nome} da leva de ${br}?` : `Chegou TODO o tecido da leva de ${br}?\n\nO aviso some da tela do Anselmo e ele pode cortar.`)) return;
+  const nuvem = await carregarNuvem(CORTE_TECIDO_KEY);
+  if (nuvem === undefined) { alert('Não consegui ler a nuvem agora, nada foi alterado. Tente de novo.'); return; }
+  const levas = { ...((nuvem && nuvem.levas) || {}) };
+  if (!key) delete levas[dia];
+  else if (levas[dia]) levas[dia] = { ...levas[dia], chegou: [...new Set([...(levas[dia].chegou || []), key])] };
+  const dados = { ...(nuvem || {}), levas };
+  saveLocal('vc:' + CORTE_TECIDO_KEY, dados);
+  await salvarNuvemREST(CORTE_TECIDO_KEY, dados);
+  if (modeloAtual === '__corte__') renderCorte();
+}
+
 // A aba separa as fichas POR LEVA (09/12/2026, pedido da Bárbara). Leva = o dia em que a ficha
 // entrou no corte, e o nome dela é essa data. O número da vaga (1, 2 ou 3) não serve de nome: é
 // só a posição no cadastro, reaproveitada a cada compra, e não diz qual leva é mais antiga.
@@ -8962,7 +8994,7 @@ function crtGruposDeLeva(levas, agora) {
     if (!grupos.has(id)) {
       const br = dia ? dia.slice(8) + '/' + dia.slice(5, 7) : '';
       grupos.set(id, {
-        id, fichas: [], pecas: 0,
+        id, dia, fichas: [], pecas: 0, esperando: 0,
         titulo: l.piloto ? 'PILOTO' : br ? 'LEVA DE ' + br : 'LEVA SEM DATA',
         quando: l.piloto ? 'cortar na frente de tudo'
           : dia === hoje ? 'entrou hoje' : dia === ontem ? 'entrou ontem'
@@ -8971,7 +9003,7 @@ function crtGruposDeLeva(levas, agora) {
       });
     }
     const g = grupos.get(id);
-    g.fichas.push(l); g.pecas += l.total;
+    g.fichas.push(l); g.pecas += l.total; if (l.aguarda) g.esperando++;
   });
   const peso = g => g.id === 'piloto' ? '0' : g.id === 'sem-data' ? '1' : g.id;
   return [...grupos.values()].sort((a, b) => peso(a) < peso(b) ? -1 : peso(a) > peso(b) ? 1 : 0);
@@ -9028,10 +9060,12 @@ function renderCorte() {
   // ORDEM CORTAR"); da terceira em diante volta a ser a fila normal, do mais parado para o
   // menos parado, sem número e sem tarja.
   const prio = crtPrioridade();
-  levas.forEach(l => { l.p = crtPrioridadeDe(l.key, prio); l.piloto = ehPiloto(l.key); });
+  levas.forEach(l => { l.p = crtPrioridadeDe(l.key, prio); l.piloto = ehPiloto(l.key); l.aguarda = crtAguardaTecido(l.key, l.at); });
   const pilotos  = levas.filter(l => l.piloto).sort((a, b) => (b.dias ?? -1) - (a.dias ?? -1));
   const producao = levas.filter(l => !l.piloto);
+  // Ficha esperando tecido não disputa a tarja: "cortar primeiro" no que não dá para cortar.
   const prioritarias = producao.filter(l => l.p.pedidos > 0)
+                               .filter(l => !l.aguarda)
                                .sort((a, b) => b.p.score - a.p.score)
                                .slice(0, 2);
   const marcadas = new Set(prioritarias);
@@ -9050,9 +9084,12 @@ function renderCorte() {
   const nMetros = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   const totalPecas = levas.reduce((s, l) => s + l.total, 0);
+  const prontas = levas.filter(l => !l.aguarda), esperando = levas.length - prontas.length;
+  const pecasProntas = prontas.reduce((s, l) => s + l.total, 0);
   if (totEl) {
     totEl.textContent = levas.length
-      ? `${levas.length} ficha${levas.length > 1 ? 's' : ''} para cortar · ${totalPecas} peças`
+      ? `${prontas.length} ficha${prontas.length === 1 ? '' : 's'} para cortar · ${pecasProntas} peças`
+        + (esperando ? ` (mais ${esperando} esperando tecido · ${totalPecas - pecasProntas} peças)` : '')
       : (compra.length ? 'nada para cortar ainda' : '');
   }
 
@@ -9094,14 +9131,14 @@ function renderCorte() {
   const nFichas = n => `${n} ficha${n === 1 ? '' : 's'}`, nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
   // Resumo no topo: quantas levas há e quanto tem em cada uma; tocar leva até ela.
   const resumo = grupos.length < 2 ? '' : '<div class="crt-levas-nav">' + grupos.map(g =>
-    `<button class="crt-leva-chip${g.nova ? ' nova' : ''}" onclick="document.getElementById('crt-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
-       <b>${esc(g.titulo)}</b><span>${nFichas(g.fichas.length)} · ${nPecas(g.pecas)}</span>
+    `<button class="crt-leva-chip${g.esperando ? ' espera' : g.nova ? ' nova' : ''}" onclick="document.getElementById('crt-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+       <b>${esc(g.titulo)}</b><span>${nFichas(g.fichas.length)} · ${nPecas(g.pecas)}</span>${g.esperando ? '<span>aguardando tecido</span>' : ''}
      </button>`).join('') + '</div>';
   const cardHTML = l => {
-    const cor = '#7C3AED'; // roxo do "Em corte", igual ao resto do app
+    const cor = l.aguarda ? '#b45309' : '#7C3AED'; // roxo do "Em corte", igual ao resto do app
     const prazoTxt = l.prazo ? new Date(l.prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
     return `
-      <div class="crt-card">
+      <div class="crt-card${l.aguarda ? ' espera' : ''}">
         <div class="crt-card-hd">
           <div>
             <!-- SEM o selo "2ª LEVA" aqui (pedido da Bárbara, 29/08/2026): para quem corta,
@@ -9113,7 +9150,7 @@ function renderCorte() {
                  uma cobrança separada e duas linhas do mesmo modelo ficariam idênticas. -->
             <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${l.ordem === 1 ? ' crt-pos-1' : ''}">${l.ordem}º</span>` : ''}${podeAbrir
               ? `<span class="dash-link" onclick="selectModel(null,'${l.key}')" title="Abrir ${esc(l.nome)}">${esc(l.nome)}</span>`
-              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${crtSeloNova(l.at)}${
+              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${l.aguarda ? ' <span class="crt-espera">AGUARDANDO TECIDO</span>' : crtSeloNova(l.at)}${
               // Aprovada, mas a chave ainda no grupo PILOTOS do data.js (mudar de grupo é
               // commit, não clique — ver PILOTO_KEY). O selo é também o desfazer: sem ele, um
               // clique errado em "Peça aprovada" não teria de onde voltar.
@@ -9122,7 +9159,7 @@ function renderCorte() {
                 : ''}</div>
             ${l.prioritaria ? crtMotivoHTML(l.p, 'CORTAR PRIMEIRO') : ''}
             <div class="crt-meta">
-              <span style="color:${cor};font-weight:700">${esc(l.status)}</span>
+              <span style="color:${cor};font-weight:700">${l.aguarda ? 'Não cortar ainda' : esc(l.status)}</span>
               ${l.dias !== null ? ` · há ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}` : ''}
               · ${esc(l.tecido || '—')} · entrega ${esc(prazoTxt)}
             </div>
@@ -9139,6 +9176,7 @@ function renderCorte() {
               <button class="btn-outline" style="font-size:12px;padding:7px 13px" onclick="crtAbrirMolde('${l.key}')">
                 <i class="ti ti-ruler-measure"></i> Molde
               </button>
+              ${l.aguarda && podeAbrir ? `<button class="btn-outline crt-btn-aprovar" style="font-size:12px;padding:7px 13px" onclick="crtTecidoChegou('${crtDiaDaLeva(l.at)}','${l.key}')"><i class="ti ti-truck-delivery"></i> Tecido chegou</button>` : ''}
               ${l.piloto && podeAbrir ? `<button class="btn-outline crt-btn-aprovar" style="font-size:12px;padding:7px 13px" onclick="aprovarPiloto('${l.key}')" title="A peça passou na prova: sai do topo e a ficha para de carimbar PILOTO">
                 <i class="ti ti-checks"></i> Peça aprovada
               </button>` : ''}
@@ -9166,10 +9204,13 @@ function renderCorte() {
       </div>`;
   };
   el.innerHTML = resumo + grupos.map(g => `
-    <section class="crt-leva${g.nova ? ' nova' : ''}" id="crt-leva-${g.id}">
+    <section class="crt-leva${g.esperando ? ' espera' : g.nova ? ' nova' : ''}" id="crt-leva-${g.id}">
       <div class="crt-leva-hd">
-        <div class="crt-leva-tit">${esc(g.titulo)}${g.nova ? ' <span class="crt-nova">NOVA</span>' : ''}</div>
+        <div class="crt-leva-tit">${esc(g.titulo)}${g.nova && !g.esperando ? ' <span class="crt-nova">NOVA</span>' : ''}</div>
         <div class="crt-leva-sub">${[g.quando, nFichas(g.fichas.length), nPecas(g.pecas)].filter(Boolean).join(' · ')}</div>
+        ${g.esperando ? `<div class="crt-leva-espera"><span>${g.esperando === g.fichas.length
+          ? 'AGUARDANDO TECIDO, NÃO CORTAR AINDA' : 'SÓ PARTE DO TECIDO CHEGOU, NÃO CORTAR AS FICHAS AMARELAS'}</span>${podeAbrir
+          ? `<button class="crt-leva-chegou" onclick="crtTecidoChegou('${g.dia}')">Chegou todo o tecido</button>` : ''}</div>` : ''}
       </div>
       <div class="crt-grid">${g.fichas.map(cardHTML).join('')}</div>
     </section>`).join('') + crtHistoricoHTML();
