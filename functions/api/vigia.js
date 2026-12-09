@@ -2,15 +2,14 @@
  * /api/vigia: confere se as automações do notebook estão vivas. Regras em functions/_vigia.js.
  *
  * GET   → o que está errado agora, sem avisar ninguém
- * POST  → confere e, se for o caso, avisa a Bárbara pelo número da loja (template alerta_interno_vi).
+ * POST  → confere e, se for o caso, avisa a Bárbara (áudio; notebook parado = texto pelo número da loja).
  *         Quem chama é .github/workflows/vigia.yml, de hora em hora, com X-VC-Token.
  *
  * O estado só é gravado depois do envio dar certo: aviso que falhou tenta de novo na próxima hora.
  * Env: SUPABASE_ANON_KEY (a chave de serviço não alcança a vc_modelos), VIGIA_AVISO_WA (número dela, fora do repo público), META_ACCESS_TOKEN.
  */
 import { SB_URL, json } from '../_bling.js';
-import { enviarModeloDaLoja } from '../_whatsapp.js';
-import { TEMPLATE_ALERTA } from '../_casos.js';
+import { avisarBarbara, socorrerAtrasados } from '../_aviso-barbara.js';
 import { PULSO_ID, ESTADO_ID, problemas, decidir } from '../_vigia.js';
 
 const headers = env => {
@@ -47,12 +46,14 @@ export async function onRequestGet({ env }) {
 export async function onRequestPost({ env }) {
   try {
     const agora = Date.now();
+    // aviso em áudio que o notebook não falou sai em texto; falha aqui não pode calar o vigia
+    if (env.VIGIA_AVISO_WA) await socorrerAtrasados(env, env.VIGIA_AVISO_WA, agora).catch(e => console.log('avisos atrasados:', e.message));
     const { pulso, robo, estado } = await ler(env);
     const lista = problemas(pulso, robo, agora);
     const d = decidir(lista, estado, agora);
     if (d.enviar) {
       if (!env.VIGIA_AVISO_WA) return json({ erro: 'VIGIA_AVISO_WA ausente' }, 500);
-      const s = await enviarModeloDaLoja(env, env.VIGIA_AVISO_WA, TEMPLATE_ALERTA, [d.enviar]);
+      const s = await avisarBarbara(env, env.VIGIA_AVISO_WA, d.enviar);
       if (s.erro) return json({ erro: s.erro, detalhe: s.detalhe }, 502);
     }
     await gravarEstado(env, d.estado);

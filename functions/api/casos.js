@@ -19,12 +19,13 @@
 // Secrets: ANTHROPIC_API_KEY, CASOS_AVISO_WA (número da Bárbara para o aviso), CASOS_SO_LEITURA (=1 trava os botões),
 // SUPABASE_SERVICE_ROLE_KEY, SHOPIFY_STORE_DOMAIN, SHOPIFY_ADMIN_TOKEN, MP_ACCESS_TOKEN, META_ACCESS_TOKEN (ou WA_TOKEN).
 import {
-  soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, TEMPLATE_ALERTA, CATEGORIAS_DINHEIRO,
+  soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
   primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
+import { avisarBarbara } from '../_aviso-barbara.js';
 
 const SB_URL = 'https://hckzsblwyabmhzbjdjgx.supabase.co';
 const API_SHOPIFY = '2024-04';
@@ -468,7 +469,7 @@ async function executar(env, b, agora = Date.now()) {
     let avisada = false;
     // sem_aviso: pedido feito pela triagem automática; o resumo do celular junta todos numa mensagem só (09/12/2026)
     if (env.CASOS_AVISO_WA && b.sem_aviso !== true) {
-      try { avisada = !(await enviarModeloDaLoja(env, env.CASOS_AVISO_WA, TEMPLATE_ALERTA, [aviso.slice(0, 900)])).erro; } catch (_) {}
+      try { avisada = !(await avisarBarbara(env, env.CASOS_AVISO_WA, aviso)).erro; } catch (_) {}
     }
     return { ok: true, feito: 'pedido enviado para a Bárbara' + (avisada ? ' (avisada no WhatsApp)' : ' (aviso no WhatsApp não saiu, ela vê no painel)'), id };
   }
