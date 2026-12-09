@@ -89,13 +89,17 @@ console.log('\n4) Janela no painel');
 {
   const i = main.indexOf('const ETQ_SACOS'), f = main.indexOf('async function etqLerResultado');
   ok('helpers da janela existem', i > 0 && f > i, true);
-  const ctx = new Function(main.slice(i, f) + '\nreturn { etqPendentes, etqExplicaAuto };')();
+  const ctx = new Function(main.slice(i, f) + '\nreturn { etqPendentes, etqExplicaAuto, etqServicos };')();
   const agora = Date.parse('2026-10-08T12:00:00Z');
   const prontos = [{ numero: '#1' }, { numero: '#2' }, { numero: '#3' }];
   const res = { feitos: { '#1': { em: '2026-10-07T12:00:00Z' }, '#2': { em: '2026-09-01T12:00:00Z' } } };
   ok('pedido com etiqueta feita há menos de 15 dias some da lista; antigo volta', ctx.etqPendentes(prontos, res, agora).map(p => p.numero), ['#2', '#3']);
   ok('explica o automático', [ctx.etqExplicaAuto({ regra: 'mais_barato', cobrado: 0 }), ctx.etqExplicaAuto({ regra: 'cliente', servico_cliente: '03220' })],
     ['mais barato entre Loggi e PAC (frete grátis)', 'o que a cliente escolheu (Sedex)']);
+  // 09/12/2026: etiqueta da Mandaê sai pela API dela; enquanto o robô não avisar que está ligada, a opção não aparece
+  ok('Mandaê só aparece quando o robô diz que está ligada', [ctx.etqServicos({}), ctx.etqServicos(null), ctx.etqServicos({ mandae_modo: 'desligado' }), ctx.etqServicos({ mandae_modo: 'teste' })].map(l => l.includes('MDE_ECO')), [false, false, false, true]);
+  ok('explica o automático com a Mandaê concorrendo', ctx.etqExplicaAuto({ regra: 'mais_barato', cobrado: 0 }, { mandae_modo: 'ligado' }), 'mais barato entre Loggi, PAC e Mandaê (frete grátis)');
+  ok('Mandaê escolhida no site vira o serviço da cliente', ['Mandaê Econômico', 'Mandae Rápido'].map(api.servicoCliente), ['MDE_ECO', 'MDE_RAP']);
   ok('o botão está no card PRONTOS PARA ENVIO', /onclick="etqAbrir\(\)"/.test(html) && /id="modal-etiquetas"/.test(html), true);
   ok('a lista parte dos prontos do painel', /window\._prontosEnvio = prontos;/.test(main), true);
   ok('a fila no Supabase leva só número, saco e serviço (sem CPF/endereço)', /\.map\(tr => \(\{ numero: tr\.dataset\.numero, saco: tr\.querySelector\('\.etq-saco'\)\.value, servico: tr\.querySelector\('\.etq-servico'\)\.value \}\)\)/.test(main)

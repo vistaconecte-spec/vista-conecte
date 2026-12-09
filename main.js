@@ -11690,7 +11690,12 @@ function frtRenderMes(d, cfg) {
 // Serviço "auto" = regra decidida com a Bárbara: a cliente pagou um serviço → compra esse;
 // frete grátis ou fixo R$24,90 → o mais barato entre Loggi e Correios (Sedex nunca sozinho).
 const ETQ_SACOS = { P: 'Saco P (até 0,35 kg)', M: 'Saco M (até 0,8 kg)', G: 'Saco G (até 1,5 kg)', GG: 'Saco GG (acima)' };
-const ETQ_SERVICOS = { auto: 'Automático', LOG_DRPOFF: 'Loggi', '03298': 'PAC', '03220': 'Sedex' };
+const ETQ_SERVICOS = { auto: 'Automático', LOG_DRPOFF: 'Loggi', '03298': 'PAC', '03220': 'Sedex', MDE_ECO: 'Mandaê Econômico', MDE_RAP: 'Mandaê Rápido' };
+/** Serviços que a tela oferece: a Mandaê só aparece quando o robô avisa que ela está ligada (mandae_modo). Pura (testes). */
+function etqServicos(resultado) {
+  const m = resultado && resultado.mandae_modo;
+  return Object.keys(ETQ_SERVICOS).filter(k => !k.startsWith('MDE_') || m === 'teste' || m === 'ligado');
+}
 const ETQ_FEITO_DIAS = 15; // etiqueta gerada há menos que isso some da lista (evita a segunda etiqueta do #9219)
 let _etqDados = {}, _etqTimer = null;
 
@@ -11704,9 +11709,9 @@ function etqPendentes(prontos, resultado, agora = Date.now()) {
 }
 
 /** O que o "Automático" vai fazer com este pedido, em português. Pura (testes). */
-function etqExplicaAuto(d) {
+function etqExplicaAuto(d, resultado) {
   if (!d) return '';
-  if (d.regra === 'mais_barato') return 'mais barato entre Loggi e PAC (frete ' + (d.cobrado ? 'fixo' : 'grátis') + ')';
+  if (d.regra === 'mais_barato') return 'mais barato entre ' + (resultado && resultado.mandae_modo === 'ligado' ? 'Loggi, PAC e Mandaê' : 'Loggi e PAC') + ' (frete ' + (d.cobrado ? 'fixo' : 'grátis') + ')';
   return 'o que a cliente escolheu (' + (ETQ_SERVICOS[d.servico_cliente] || d.metodo || '?') + ')';
 }
 
@@ -11750,7 +11755,7 @@ async function etqAbrir() {
       return;
     }
   }
-  etqRenderLista(pend);
+  etqRenderLista(pend, resultado);
   etqRenderStatus(resultado);
   clearInterval(_etqTimer);
   _etqTimer = setInterval(async () => {
@@ -11760,7 +11765,7 @@ async function etqAbrir() {
 }
 function etqFechar() { document.getElementById('modal-etiquetas').style.display = 'none'; clearInterval(_etqTimer); }
 
-function etqRenderLista(pend) {
+function etqRenderLista(pend, resultado) {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const el = document.getElementById('etq-lista');
   const linhas = pend.map(p => {
@@ -11769,15 +11774,15 @@ function etqRenderLista(pend) {
     const falta = [!d.cpf && 'CPF', !d.cep && 'CEP', !d.nome && 'nome'].filter(Boolean);
     const ok = d.pago && !d.enviado && !falta.length;
     const sacoSel = Object.keys(ETQ_SACOS).map(k => `<option value="${k}"${k === d.saco ? ' selected' : ''}>${k}</option>`).join('');
-    const servSel = Object.keys(ETQ_SERVICOS).map(k => `<option value="${k}">${ETQ_SERVICOS[k]}</option>`).join('');
+    const servSel = etqServicos(resultado).map(k => `<option value="${k}">${ETQ_SERVICOS[k]}</option>`).join('');
     return `<tr data-numero="${esc(d.numero)}">
       <td style="padding:6px 4px"><input type="checkbox" class="etq-marca" ${ok ? 'checked' : 'disabled'}></td>
       <td style="padding:6px 4px;font-weight:700">${esc(d.numero)}</td>
       <td style="padding:6px 4px">${esc(d.nome)}<div style="font-size:10px;color:var(--text-ter)">${esc(d.cidade)}/${esc(d.uf)} · ${d.pecas} peça${d.pecas > 1 ? 's' : ''} · ${(d.peso_g / 1000).toLocaleString('pt-BR')} kg</div></td>
       <td style="padding:6px 4px;font-size:11px">${esc(d.metodo || '—')}<div style="color:var(--text-ter)">${fmtBRL(d.cobrado)}</div></td>
       <td style="padding:6px 4px"><select class="etq-saco" style="font-size:12px;padding:3px">${sacoSel}</select></td>
-      <td style="padding:6px 4px"><select class="etq-servico" style="font-size:12px;padding:3px" title="${esc(etqExplicaAuto(d))}">${servSel}</select>
-        <div style="font-size:10px;color:var(--text-ter);max-width:170px">${esc(etqExplicaAuto(d))}</div></td>
+      <td style="padding:6px 4px"><select class="etq-servico" style="font-size:12px;padding:3px" title="${esc(etqExplicaAuto(d, resultado))}">${servSel}</select>
+        <div style="font-size:10px;color:var(--text-ter);max-width:170px">${esc(etqExplicaAuto(d, resultado))}</div></td>
       <td style="padding:6px 4px;font-size:10px;color:#b91c1c">${!d.pago ? 'não pago' : d.enviado ? 'já enviado' : falta.length ? 'falta ' + falta.join(', ') : ''}</td>
     </tr>`;
   }).join('');

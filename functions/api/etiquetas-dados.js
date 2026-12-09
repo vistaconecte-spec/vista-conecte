@@ -93,6 +93,7 @@ export function pesoEtiquetaKg(pesoG) {
  */
 export function servicoCliente(titulo) {
   const t = String(titulo || '').toLowerCase();
+  if (/manda[eê]/.test(t)) return /r[aá]pido/.test(t) ? 'MDE_RAP' : 'MDE_ECO'; // 09/12/2026: o robô gera na API da Mandaê
   if (/loggi/.test(t)) return 'LOG_DRPOFF';
   if (/sedex/.test(t)) return '03220';
   if (/pac/.test(t)) return '03298';
