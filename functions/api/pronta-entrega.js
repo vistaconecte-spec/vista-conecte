@@ -14,7 +14,7 @@
  * travada por teste em previsao-pedido.js). Chave `k` = env.PREVISAO_KEY, só leitura.
  */
 import { parseLineItemMulti, findModelAndColor, fetchAllOrders, PRODUCT_MAP } from './shopify-orders.js';
-import { pecasDe } from './previsao-pedido.js';
+import { pecasDe, idxEstoque, TAMANHO_UNICO } from './previsao-pedido.js';
 
 const SB_URL = 'https://hckzsblwyabmhzbjdjgx.supabase.co';
 const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhja3pzYmx3eWFibWh6Ympkamd4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxNTEyOTIsImV4cCI6MjA5NDcyNzI5Mn0.guif8jtidWmfqykhgDgPJiaRbWLoEEDMp1usTlAs1dQ';
@@ -51,6 +51,11 @@ function sobraDasPecas(pecas, est, demanda, nTam) {
   return out;
 }
 
+// Tamanho único: o estoque fica só no índice 0 e a peça serve do PP ao GG (saía como "só PP" até 09/12/2026)
+function tamanhosProntos(sobra, TAM, unico) {
+  return unico ? (sobra[0] > 0 ? TAM.slice(0, 5) : []) : TAM.filter((_, i) => sobra[i] > 0);
+}
+
 export async function onRequestGet(context) {
   const { env, request } = context;
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -79,7 +84,8 @@ export async function onRequestGet(context) {
             if (!ids.includes(pc.key)) continue;
             const c = chaveCor(pc.cor);
             const arr = ((demanda[pc.key] ||= {})[c] ||= []);
-            arr[p.sizeIdx] = (arr[p.sizeIdx] || 0) + p.qty;
+            const i = idxEstoque(pc.key, p.sizeIdx); // tamanho único mora todo no índice 0
+            arr[i] = (arr[i] || 0) + p.qty;
           }
         }
       }
@@ -92,7 +98,7 @@ export async function onRequestGet(context) {
     const pronta = [];
     for (const cor of cores) {
       const sobra = sobraDasPecas(pecasDe(achado.modelKey, cor), est, demanda, TAM.length);
-      const tams = TAM.filter((_, i) => sobra[i] > 0);
+      const tams = tamanhosProntos(sobra, TAM, TAMANHO_UNICO.includes(achado.modelKey));
       if (tams.length) pronta.push({ cor, tamanhos: tams });
     }
     return new Response(JSON.stringify({ modelo: achado.modelKey, pronta_entrega: pronta }), { headers });
@@ -101,4 +107,4 @@ export async function onRequestGet(context) {
   }
 }
 
-export { sobraDasPecas, acharModelo };
+export { sobraDasPecas, acharModelo, tamanhosProntos };
