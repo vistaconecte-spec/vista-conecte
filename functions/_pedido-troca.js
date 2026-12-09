@@ -50,7 +50,7 @@ export function coresDiferentes(itens) {
 
 // Rascunho igual ao manual: mesma cliente, mesmo endereço e CPF do pedido original, peças
 // novas com 100% de desconto, frete zero. Sem descontos automáticos (combo) por cima.
-export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
+export function montarRascunho({ original, itens, protocolo, numeroOriginal, origem = 'portal' }) {
   const a = original.shippingAddress || {};
   const endereco = {
     firstName: a.firstName || '', lastName: a.lastName || '', address1: a.address1 || '', address2: a.address2 || '',
@@ -61,7 +61,7 @@ export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
   const num = String(numeroOriginal || original.name || '').replace(/\D/g, '');
   const mudaCor = coresDiferentes(itens);
   const avisoCor = mudaCor.length
-    ? ` ATENÇÃO COR: ${mudaCor.map(c => `${c.titulo} ${c.de} → ${c.para}`).join('; ')}. A cliente escolheu outra cor no portal, confira antes de embalar.`
+    ? ` ATENÇÃO COR: ${mudaCor.map(c => `${c.titulo} ${c.de} → ${c.para}`).join('; ')}. A cliente escolheu outra cor${origem === 'portal' ? ' no portal' : ''}, confira antes de embalar.`
     : '';
   return {
     ...(original.customer && original.customer.id ? { purchasingEntity: { customerId: original.customer.id } } : {}),
@@ -84,13 +84,13 @@ export function montarRascunho({ original, itens, protocolo, numeroOriginal }) {
     }),
     shippingLine: { title: 'Troca grátis', priceWithCurrency: { amount: 0, currencyCode: 'BRL' } },
     acceptAutomaticDiscounts: false,
-    note: `TROCA do pedido #${num} pelo portal (protocolo ${protocolo}). Peça nova só sai depois que a antiga chegar e for conferida (aba TROCAS).${avisoCor}`,
+    note: `TROCA do pedido #${num} ${origem === 'portal' ? 'pelo portal' : 'pela aba TROCAS'} (protocolo ${protocolo}). Peça nova só sai depois que a antiga chegar e for conferida (aba TROCAS).${avisoCor}`,
     tags: [TAG_TROCA, TAG_AGUARDANDO, 'troca-de-' + num, tagProtocolo(protocolo), ...(mudaCor.length ? [TAG_COR_DIFERENTE] : [])],
   };
 }
 
 // Cria (ou acha, se já foi criado para este protocolo) o pedido de troca e trava o envio.
-export async function criarPedidoTroca(gql, { numeroOriginal, itens, protocolo }) {
+export async function criarPedidoTroca(gql, { numeroOriginal, itens, protocolo, origem }) {
   const num = String(numeroOriginal || '').replace(/\D/g, '');
   const trocas = (itens || []).filter(i => i.tipo === 'troca' && i.nova_variante_id);
   if (!trocas.length) return null;
@@ -101,7 +101,7 @@ export async function criarPedidoTroca(gql, { numeroOriginal, itens, protocolo }
   const original = ((await gql(Q_ORIGINAL, { q: `name:#${num}` })).orders.nodes || [])[0];
   if (!original || original.name !== '#' + num) throw new Error(`pedido original #${num} não encontrado`);
 
-  const criado = (await gql(M_CRIAR, { input: montarRascunho({ original, itens: trocas, protocolo, numeroOriginal: num }) })).draftOrderCreate;
+  const criado = (await gql(M_CRIAR, { input: montarRascunho({ original, itens: trocas, protocolo, numeroOriginal: num, origem }) })).draftOrderCreate;
   erros(criado, 'rascunho');
   const fim = (await gql(M_COMPLETAR, { id: criado.draftOrder.id })).draftOrderComplete;
   erros(fim, 'completar rascunho');

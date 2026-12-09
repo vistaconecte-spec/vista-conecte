@@ -110,6 +110,13 @@ async function completarAvulsos(env, order) {
   }
 }
 
+// Também usado pelo pedido de troca automático (/api/troca-pedido)
+export async function lerPedidoComOpcoes(env, numero) {
+  const o = await lerPedido(env, numero);
+  if (o) await completarAvulsos(env, o);
+  return o;
+}
+
 async function lerPedido(env, numero) {
   const d = await gql(env, QUERY, { q: `name:#${numero}` });
   const o = (d?.orders?.nodes || [])[0];

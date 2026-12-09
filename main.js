@@ -1846,7 +1846,7 @@ function trcCartaoHtml(t0, etapa) {
         + btn(`trcLote('conferido','${ids}',this)`, 'ti-circle-check', 'conferido')
         + `<button class="trc-btn trc-btn-sec" onclick="trcLote('recusar','${ids}',this)"><i class="ti ti-circle-x"></i> recusar</button>`;
     } else if (t.recusada_em) {
-      acao += `<div class="trc-aviso" style="color:#dc2626">peça recusada: a Marcelly fala com a cliente</div>`
+      acao += `<div class="trc-aviso" style="color:#dc2626">peça recusada: falta falar com a cliente</div>`
         + `<button class="trc-btn trc-btn-sec" onclick="trcLote('desfazer','${ids}',this)"><i class="ti ti-arrow-back-up"></i> desfazer</button>`;
     } else {
       acao += (t.conferido_em ? `<div class="trc-dica">conferida, ${esc(t.pedido_troca || 'pedido de troca')} liberado para envio</div>` : '')
@@ -1868,8 +1868,10 @@ function trcCartaoHtml(t0, etapa) {
     ${unicos(x => x.pedido_troca_manual ? `<div class="trc-pt" style="color:${x.pedido_troca_enviado ? '#3aa76d' : '#5a3e9e'}"><i class="ti ti-file-check"></i> pedido de troca <b>${esc(x.pedido_troca)}</b> ${x.pedido_troca_enviado ? 'enviado' : (x.pedido_troca_envio ? esc(x.pedido_troca_envio) : 'criado, ainda não enviado')}</div>` : '').join('')}
     ${unicos(x => trcProducaoHtml(x)).join('')}
     ${ts.some(x => x.portal_id && !x.pedido_troca && !x.erro_pedido_troca) ? `<div class="trc-pt" style="color:#dc2626"><i class="ti ti-alert-triangle"></i> pedido de troca ainda não criado na Shopify</div>` : ''}
-    ${ts.some(x => !x.portal_id && x.pedido_troca_ausente && !x.pedido_troca) ? `<div class="trc-pt" style="color:#dc2626"><i class="ti ti-alert-triangle"></i> sem pedido de troca na Shopify: a Marcelly precisa criar</div>` : ''}
-    ${ts.some(x => !x.pedido_troca && x.erro_pedido_troca) ? `<div class="trc-pt" style="color:#dc2626" title="${esc(t.erro_pedido_troca)}"><i class="ti ti-alert-triangle"></i> pedido de troca não foi criado ${btn(`trcLote('criar','${ts.filter(x => !x.pedido_troca && x.erro_pedido_troca).map(x => x.id).join(',')}',this)`, 'ti-plus', 'criar agora')}</div>` : ''}
+    ${ts.filter(x => !x.portal_id && !x.pedido_troca && !x.erro_pedido_troca && !fechada).map(x => x.troca_escolher
+      ? `<div class="trc-pt" style="color:#b45309"><i class="ti ti-help-circle"></i> qual é a peça nova? ${esc(x.troca_escolher)}</div><div id="trc-esc-${esc(x.id)}">${btn(`trcEscolher('${x.id}',this)`, 'ti-shirt', 'escolher peça nova')}</div>`
+      : (x.pedido_troca_ausente ? `<div class="trc-pt" style="color:#5a3e9e"><i class="ti ti-loader"></i> o pedido de troca está sendo criado sozinho</div>` : '')).join('')}
+    ${ts.some(x => !x.pedido_troca && x.erro_pedido_troca) ? `<div class="trc-pt" style="color:#dc2626" title="${esc(t.erro_pedido_troca)}"><i class="ti ti-alert-triangle"></i> o pedido de troca não foi criado, tenta de novo sozinho a cada hora ${btn(`trcLote('criar','${ts.filter(x => !x.pedido_troca && x.erro_pedido_troca).map(x => x.id).join(',')}',this)`, 'ti-plus', 'criar agora')}</div>` : ''}
     <div class="trc-acao">${acao}</div>
   </div>`;
 }
@@ -1910,7 +1912,7 @@ async function trcLote(acao, ids, btn) {
   const lista = String(ids || '').split(',').filter(Boolean);
   if (!lista.length) return;
   if (acao === 'excluir' && !confirm(lista.length > 1 ? `Excluir as ${lista.length} peças desta troca?` : 'Excluir esse registro de troca?')) return;
-  if (acao === 'recusar' && !confirm('Recusar a peça devolvida? O pedido de troca continua travado e o caso fica para a Marcelly falar com a cliente.')) return;
+  if (acao === 'recusar' && !confirm('Recusar a peça devolvida? O pedido de troca continua travado até você falar com a cliente.')) return;
   if (btn && btn.tagName === 'BUTTON' && acao !== 'excluir') btn.disabled = true;
   const liberados = new Set(); // o pedido de troca é um só para as peças da solicitação: libera uma vez
   for (const id of lista) {
@@ -1971,12 +1973,54 @@ async function trcConferido(id, btn) {
   } catch (e) { alert('Não consegui liberar o pedido de troca: ' + e.message); atdSyncViews(); }
 }
 function trcRecusar(id) {
-  if (!confirm('Recusar a peça devolvida? O pedido de troca continua travado e o caso fica para a Marcelly falar com a cliente.')) return;
+  if (!confirm('Recusar a peça devolvida? O pedido de troca continua travado até você falar com a cliente.')) return;
   retEdit(id, 'recusada_em', new Date().toISOString()); atdSyncViews();
 }
 function trcDesfazerRecusa(id) { retEdit(id, 'recusada_em', ''); atdSyncViews(); }
+// Pedido de troca automático (09/12/2026, Bárbara: "a Marcelly não cria mais nada"): o servidor cria
+// na Shopify o pedido de todo card que ainda não tem. Aqui só entra na tela o que ele gravou.
+function trcAplicar(feitos) {
+  const cfg = retGetConfig(); let n = 0;
+  for (const f of feitos || []) {
+    const t = cfg.itens.find(x => x.id === f.id); if (!t) continue;
+    Object.assign(t, f.campos); carimbarItem(t); n++;
+  }
+  if (n) { retSalvar(cfg); atdSyncViews(); }
+  return n;
+}
+async function trcPost(corpo) {
+  const r = await fetch('/api/troca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro || 'HTTP ' + r.status);
+  return j;
+}
+async function trcAutoPedidos() {
+  const falta = retGetConfig().itens.some(t => t.status !== 'resolvido' && !t.pedido_troca && !t.recusada_em && (t.portal_id || String(t.pedido || '').replace(/\D/g, '')));
+  return falta ? trcAplicar((await trcPost({ acao: 'auto' })).feitos) : 0;
+}
+// O card não diz a peça nova: mostra as peças do pedido e os tamanhos/cores que existem
+async function trcEscolher(id, btn) {
+  const t = retGetConfig().itens.find(x => x.id === id), cx = document.getElementById('trc-esc-' + id);
+  if (!t || !cx) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'buscando...'; }
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  try {
+    const j = await trcPost({ acao: 'opcoes', pedido: t.pedido });
+    cx.innerHTML = `${j.itens.map(i => `<div class="trc-dica">${esc(i.titulo + (i.variante ? ' (' + i.variante + ')' : ''))}</div>
+      <select class="trc-inp" data-linha="${esc(i.id)}"><option value="">não troca</option>${i.opcoes.map(o => `<option value="${esc(o.id)}">trocar por ${esc(o.titulo)}</option>`).join('')}</select>`).join('')}
+      <button class="trc-btn" onclick="trcEscolhida('${esc(id)}',this)"><i class="ti ti-check"></i> criar pedido de troca</button>`;
+  } catch (e) { alert('Não consegui ler o pedido: ' + e.message); atdSyncViews(); }
+}
+async function trcEscolhida(id, btn) {
+  const itens = [...document.querySelectorAll(`#trc-esc-${id} select[data-linha]`)].filter(s => s.value).map(s => ({ line_id: s.dataset.linha, nova_variante_id: s.value }));
+  if (!itens.length) { alert('Escolha a peça nova.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'criando...'; }
+  try { trcAplicar([{ id, campos: (await trcPost({ acao: 'escolher', item_id: id, itens })).campos }]); }
+  catch (e) { alert('Não consegui criar o pedido de troca: ' + e.message); atdSyncViews(); }
+}
 async function trcCriarPedido(id, btn) {
-  const t = retGetConfig().itens.find(x => x.id === id); if (!t || !t.portal_id) return;
+  const t = retGetConfig().itens.find(x => x.id === id); if (!t) return;
+  if (!t.portal_id) { await trcEscolher(id, btn); return; }
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader"></i> criando...'; }
   try {
     const r = await fetch('/api/troca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'criar', doc_id: t.portal_id }) });
@@ -1999,7 +2043,7 @@ function trcChegou(id) {
 async function trcConferirShopify() {
   const cfg = retGetConfig();
   const abertos = cfg.itens.filter(t => t.status !== 'resolvido');
-  // Lançada à mão e ainda sem pedido de troca achado: procura o rascunho que a Marcelly criou
+  // Lançada à mão e ainda sem pedido de troca achado: procura um pedido criado à mão
   const semPedido = abertos.filter(t => !t.portal_id && !t.pedido_troca && String(t.pedido || '').replace(/\D/g, ''));
   // Com pedido de troca (do portal ou já achado): em que pé está o envio da peça nova (20/10/2026)
   const comPedido = abertos.filter(t => t.pedido_troca);
@@ -2053,6 +2097,7 @@ async function trcAtualizar() {
   try { await estSincronizarShopify(); } catch (e) {}
   if (st) st.textContent = 'conferindo os pedidos de troca na Shopify...';
   try { await trcConferirShopify(); } catch (e) { console.warn('[trocas] conferência na Shopify falhou', e); }
+  try { await trcAutoPedidos(); } catch (e) { console.warn('[trocas] pedido de troca automático falhou', e); }
   trcRender(); devRender(); cancRender();
   if (st) st.textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
@@ -3628,6 +3673,7 @@ function retAdd() {
   cfg.itens.push({ id: 'ret' + Date.now(), pedido, cliente, produtos, obs, codigo_reenvio: codigo, codigo_logistica_reversa: logReversa, chegou_reversa: false, data_chegada_reversa: '', status: 'pendente', criado_em: new Date().toISOString() });
   retSalvar(cfg);
   retRender();
+  setTimeout(() => trcAutoPedidos().catch(e => console.warn('[trocas] pedido de troca automático falhou', e)), 4000); // depois de a lista subir
   ['ret-pedido', 'ret-cliente', 'ret-produtos', 'ret-obs', 'ret-codigo', 'ret-logistica-reversa'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('ret-pedido-preview').style.display = 'none';
   document.getElementById('ret-pedido').focus();
