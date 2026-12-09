@@ -132,7 +132,8 @@ new Function(
   'crtPrioridade', 'crtPrioridadeDe', 'crtMotivoHTML', 'crtRegistro', 'crtTotalDe',
   'comprandoTecidoConsolidado', 'renderPagamentoCostura', 'renderFaturamento',
   extrair('avisoLinhaHTML') + '\n' + extrair('avisoCardHTML') + '\n'
-    + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
+    + extrair('crtEntradaNoCorte') + extrair('crtDiaDaLeva') + '\n' + extrair('crtAguardaTecido') + '\n' + extrair('crtGruposDeLeva') + '\n'
+    + "const CORTE_TECIDO_KEY = 'corte-tecido';" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
 )(MODELOS, { 'conj-boho': [] },
   k => salvos[k.replace('vc:', '')] || null,
   def => def.tamanhos || ['PP', 'P', 'M', 'G', 'GG'],
@@ -159,10 +160,13 @@ ok('nenhum deles abre sozinho', /<details[^>]*\bopen\b/.test(avisos), false);
 ok('fechado já mostra o total de peças de cada etapa',
    [/aviso-tot">5 peças/.test(avisos), /aviso-tot">10 peças/.test(avisos)], [true, true]);
 ok('e a frase fica VISÍVEL antes do toque — dentro do <summary>',
-   /<summary[\s\S]*?É o que está na mesa do corte, já com o tecido comprado\.[\s\S]*?<\/summary>/.test(avisos), true);
+   /<summary[\s\S]*?Ainda falta o Anselmo cortar, não é para costurar\.[\s\S]*?<\/summary>/.test(avisos), true);
 ok('aberto, só nome e total: sem grade de tamanho',
    /aviso-lin[\s\S]*?Saia Midi[\s\S]*?5 peças/.test(avisos) && !/<table/.test(avisos), true);
-ok('a 2ª leva aparece marcada como 2ª', /Saia Midi <span class="crt-selo">2ª LEVA<\/span>/.test(avisos), true);
+// Desde 09/12/2026 a leva é identificada pela data, e não pelo número da vaga no cadastro.
+ok('o que vem do corte sai separado por leva, com a data', /aviso-leva">LEVA (DE \d\d\/\d\d|SEM DATA) · /.test(avisos), true);
+ok('e o que está com ela, em bloco com o nome da leva', /crt-leva-tit">LEVA DE \d\d\/\d\d</.test(html), true);
+ok('o número da vaga não aparece mais', /ª LEVA/.test(html + avisos), false);
 ok('o card de baixo fica só com as fichas', /TECIDO SENDO COMPRADO|VEM POR AÍ/.test(html), false);
 ok('a ficha traz a cor e a quantidade por tamanho', /Areia[\s\S]*?>1</.test(html), true);
 ok('o botão da ficha é discreto: sem o fundo preto do btn-primary',

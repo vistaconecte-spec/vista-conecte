@@ -644,6 +644,10 @@ input[type=number].ci:focus {
 .crt-leva-espera { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 17px; font-weight: 800; }
 .crt-leva-chegou { font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border: 0; border-radius: var(--radius); padding: 8px 14px; background: #451a03; color: #fff; }
 .crt-espera { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; background: #fcd34d; color: #451a03; border-radius: 4px; padding: 2px 6px; vertical-align: middle; }
+/* Aba COSTURA: mesmo bloco, no azul de "Em costura". */
+.cst-levas .crt-leva-hd { background: #0e7490; }
+.cst-levas .crt-leva-chip { color: #0e7490; border-color: #0891b2; }
+.aviso-leva { margin: 14px 0 4px; padding: 7px 10px; border-radius: 8px; background: rgba(124,58,237,.10); color: #6d28d9; font-size: 12px; font-weight: 800; }
 .crt-leva-tit { font-size: 20px; font-weight: 800; letter-spacing: .03em; }
 .crt-leva-hd .crt-nova { background: #fff; color: #15803d; font-size: 11px; }
 .crt-leva-sub { font-size: 14px; font-weight: 600; }
