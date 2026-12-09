@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bodoni+Moda:ital,opsz,wght@0,6..96,700;0,6..96,900&family=Bebas+Neue&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<link rel="stylesheet" href="style.css?v=2026120905">
+<link rel="stylesheet" href="style.css?v=2026120906">
 </head>
 <body>
 
@@ -130,6 +130,7 @@
       <div class="topbar-atd trancado" id="topbar-atd">
         <div id="atd-pill-whats" class="atd-pill" onclick="atdShowSub('whats')"><i class="ti ti-brand-whatsapp"></i> Vi - atendimento</div>
         <div id="atd-pill-vendas" class="atd-pill" onclick="atdShowSub('vendas')"><i class="ti ti-cash"></i> Vendas</div>
+        <div id="atd-pill-vivendas" class="atd-pill" onclick="atdShowSub('vivendas')"><i class="ti ti-chart-bar"></i> Vendas da Vi</div>
         <div id="atd-pill-casos" class="atd-pill" onclick="atdShowSub('casos')"><i class="ti ti-message-chatbot"></i> Assistente</div>
         <button class="atd-sair" onclick="atdLock()" title="Trancar o Atendimento"><i class="ti ti-lock"></i> Sair</button>
       </div>
@@ -980,6 +981,50 @@
           </div>
 
           <!-- DEVOLUÇÃO / ESTORNO -->
+          <!-- VENDAS DA VI (Bárbara, 09/12/2026): o que a Vi vendeu e o que travou as outras clientes (/api/vi-vendas) -->
+          <div id="atd-sub-vivendas" style="display:none">
+            <style>
+              .vv-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:12px; }
+              .vv-cards .metric { display:block; }
+              .vv-cards .vv-sub { font-size:11px; color:var(--text-sec); margin-top:5px; }
+              .vv-obj { display:grid; grid-template-columns:minmax(110px,170px) 1fr minmax(150px,auto); gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
+              .vv-obj:hover, .vv-obj[aria-pressed="true"] { background:rgba(124,58,237,.08); }
+              .vv-barra { height:10px; border-radius:5px; background:rgba(60,50,90,.07); overflow:hidden; }
+              .vv-barra i { display:block; height:100%; border-radius:5px; background:#7C3AED; }
+              .vv-num { font-variant-numeric:tabular-nums; text-align:right; color:var(--text-sec); }
+              .vv-num b { color:var(--text); }
+              .vv-filtros { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+              .vv-filtros button { border:1px solid var(--border); background:transparent; border-radius:999px; padding:5px 12px; font:inherit; font-size:11px; font-weight:600; color:var(--text-sec); cursor:pointer; }
+              .vv-filtros button[aria-pressed="true"] { background:#1E1B2B; color:#fff; }
+              .vv-linha { display:grid; grid-template-columns:1fr auto; gap:4px 14px; padding:12px 2px; border-top:1px solid var(--border); font-size:12px; }
+              .vv-linha .vv-motivo { color:var(--text-sec); line-height:1.45; max-width:75ch; }
+              .vv-linha .vv-frase { font-style:italic; color:var(--text); }
+              .vv-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(124,58,237,.1); color:#5B21B6; margin-right:4px; }
+              .vv-tag.ok { background:rgba(21,128,61,.12); color:#15803d; }
+              @media (max-width:640px) { .vv-obj { grid-template-columns:1fr auto; } .vv-barra { grid-column:1 / -1; grid-row:2; } }
+            </style>
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title"><i class="ti ti-chart-bar"></i> Vendas da Vi</div>
+                <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-sec)">
+                  <select id="vv-dias" aria-label="Período" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:6px" onchange="vvCarregar()"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select>
+                  <button class="btn-outline" style="font-size:10px;padding:3px 8px" onclick="vvCarregar()"><i class="ti ti-refresh"></i> Atualizar</button>
+                  <span id="vv-status" role="status"></span>
+                </div>
+              </div>
+              <div class="vv-cards" id="vv-cards"></div>
+              <div style="font-size:11px;color:var(--text-sec)">Conta desde 03/12/2026, quando a Vi começou a vender. Conversa nova aparece aqui uns 30 minutos depois que a cliente para de escrever.</div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title"><i class="ti ti-hand-stop"></i> Por que não compraram</div></div>
+              <div id="vv-objecoes"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title"><i class="ti ti-users"></i> Clientes</div><div class="vv-filtros" id="vv-filtros"></div></div>
+              <div id="vv-lista"></div>
+            </div>
+          </div>
+
           <div id="atd-sub-vendas" style="display:none">
             <div class="card">
               <div class="card-header">

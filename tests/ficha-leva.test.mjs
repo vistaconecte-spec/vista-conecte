@@ -50,7 +50,7 @@ async function ficha(leva, salvo = SALVO, piloto = false, def = DEF) {
   let saida = null;
   const fn = new Function(
     'MODELOS', 'loadLocal', 'coresDoModelo', 'tamanhosDe', 'document', 'urlToBase64', 'modeloAtual', 'window', 'ehPiloto', 'arqCroquisDoModelo',
-    main.slice(main.indexOf('function crtEntradaNoCorte('), main.indexOf('function crtGruposDeLeva(')) + src + '; return gerarFicha;'
+    'const cstNumeroDaLeva = () => 0;' + src + '; return gerarFicha;'
   )(
     { 'calca-pantalona': def },
     k => (k === 'vc:calca-pantalona' ? salvo : null),

@@ -133,7 +133,7 @@ new Function(
   'comprandoTecidoConsolidado', 'renderPagamentoCostura', 'renderFaturamento',
   extrair('avisoLinhaHTML') + '\n' + extrair('avisoCardHTML') + '\n'
     + extrair('crtEntradaNoCorte') + extrair('crtDiaDaLeva') + '\n' + extrair('crtAguardaTecido') + '\n' + extrair('cstNumerarLevas') + extrair('cstSomarModelos') + extrair('cstPorNumero') + '\n'
-    + "const CORTE_TECIDO_KEY = 'corte-tecido', CST_COMPLEMENTO = 10; var cstNumeros = {};" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
+    + "const CORTE_TECIDO_KEY = 'corte-tecido', CST_COMPLEMENTO = 10;" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
 )(MODELOS, { 'conj-boho': [] },
   k => salvos[k.replace('vc:', '')] || null,
   def => def.tamanhos || ['PP', 'P', 'M', 'G', 'GG'],
@@ -168,7 +168,7 @@ ok('o que vem do corte sai por número de leva, com o status', /<b>LEVA \d<\/b><
 ok('e as fichas também', /crt-leva-tit">LEVA \d<[\s\S]*?cst-status">EM COSTURA</.test(html), true);
 ok('sem "LEVA DE dd/mm" nem o número da vaga', /LEVA DE|ª LEVA/.test(html + avisos), false);
 {
-  const num = new Function('loadLocal', "const CST_COMPLEMENTO = 10; var cstNumeros = {};" + ['crtEntradaNoCorte', 'crtDiaDaLeva', 'cstNumerarLevas'].map(extrair).join('\n') + '; return cstNumerarLevas;')(() => null);
+  const num = new Function('loadLocal', "const CST_COMPLEMENTO = 10;" + ['crtEntradaNoCorte', 'crtDiaDaLeva', 'cstNumerarLevas'].map(extrair).join('\n') + '; return cstNumerarLevas;')(() => null);
   const l = (at, total) => ({ key: 'x' + at, leva: 1, status: 'Em corte', at: at + 'T15:00:00Z', total });
   ok('complemento de poucas peças soma na leva anterior, não vira leva',
      num([l('2026-12-09', 306), l('2026-12-07', 7), l('2026-12-04', 286), l('2026-12-02', 10)]).map(x => x.num), [3, 2, 2, 1]);

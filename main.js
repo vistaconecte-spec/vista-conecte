@@ -2537,7 +2537,7 @@ function frtLock() {
 function atdShowSub(sub) {
   if (sub === 'retorno') { abrirTrocas(null); return; } // a troca mora na aba TROCAS desde 19/10/2026
   if (sub === 'estorno') { abrirTrocas(null, 'dev'); return; } // a devolução também, desde 20/10/2026
-  ['vendas', 'casos', 'whats'].forEach(s => {
+  ['vendas', 'vivendas', 'casos', 'whats'].forEach(s => {
     const el = document.getElementById('atd-sub-' + s);
     if (el) el.style.display = (s === sub) ? '' : 'none';
     const pill = document.getElementById('atd-pill-' + s);
@@ -2547,6 +2547,7 @@ function atdShowSub(sub) {
   const titulo = document.querySelector('#model-title span');
   if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : 'ATENDIMENTO';
   if (sub === 'vendas') vndCarregar();
+  else if (sub === 'vivendas') vvCarregar();
   else if (sub === 'casos') csAbrir();
   else if (sub === 'whats') {
     // Caixa do WhatsApp oficial (/whatsapp.html). Carrega uma vez só; depois ela se atualiza
@@ -3544,6 +3545,58 @@ function vndPeriodo() {
   const ultimo = new Date(y, m, 0).getDate();
   return { desde: `${mes}-01`, ate: `${mes}-${String(ultimo).padStart(2, '0')}` };
 }
+// VENDAS DA VI (Bárbara, 09/12/2026): vendido por ela, o que travou as outras e a lista para chamar de volta.
+const VV_OBJ = { prazo: 'Prazo de entrega', preco: 'Preço', frete: 'Frete', tamanho: 'Dúvida de tamanho', falta_peca: 'Não tinha a peça', pagamento: 'Pagamento', confianca: 'Confiança na loja', vai_pensar: 'Vai pensar', sumiu: 'Não disse o motivo', atendimento: 'Atendimento' };
+const VV_ORIGEM = { conversa: 'fechou com a Vi', link: 'link da Vi', equipe: 'equipe fechou', site: 'comprou no site' };
+let vvDados = null, vvFiltro = { quem: 'abertas', obj: null };
+const vvObjecoes = l => (l.objecoes || []).length ? l.objecoes : (l.pedido ? [] : ['sumiu']);
+async function vvCarregar() {
+  const st = document.getElementById('vv-status');
+  const dias = document.getElementById('vv-dias').value;
+  st.textContent = 'buscando...';
+  try {
+    const r = await fetch('/api/vi-vendas?dias=' + dias, { cache: 'no-store' });
+    const d = await r.json();
+    if (!r.ok || d.erro) throw new Error(d.erro || ('HTTP ' + r.status));
+    if (document.getElementById('vv-dias').value !== dias) return; // trocou o período no meio
+    vvDados = d;
+    vvRender();
+    st.textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { st.textContent = 'não deu para ler agora (' + (e.message || 'erro') + ')'; }
+}
+function vvFiltrar(quem, obj) { vvFiltro = { quem, obj: obj || null }; vvRender(); }
+function vvRender() {
+  if (!vvDados) return;
+  const { resumo: s, linhas } = vvDados;
+  const card = (rot, val, sub, cls) => `<div class="metric"><div class="label">${rot}</div><div class="val ${cls || ''}">${val}</div><div class="vv-sub">${sub}</div></div>`;
+  document.getElementById('vv-cards').innerHTML =
+    card('Vendido pela Vi', fmtBRL(s.vi.total), `${s.vi.n} ${s.vi.n === 1 ? 'venda' : 'vendas'}`, 'val-escuro') +
+    card('Conversou e comprou', fmtBRL(s.outras.total), `${s.outras.n} no site ou com a equipe, depois de falar com ela`) +
+    card('Compraram', s.conversao + '%', `de ${s.conversas} conversas de venda`) +
+    card('Ainda não compraram', fmtBRL(s.abertas.total), `${s.abertas.n} ${s.abertas.n === 1 ? 'cliente' : 'clientes'}`);
+  const max = Math.max(1, ...s.objecoes.map(o => o.perdidas));
+  document.getElementById('vv-objecoes').innerHTML = s.objecoes.filter(o => o.perdidas).map(o => {
+    const on = vvFiltro.obj === o.objecao;
+    return `<button class="vv-obj" aria-pressed="${on}" onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver essas clientes">
+      <span style="font-weight:600">${csEsc(VV_OBJ[o.objecao] || o.objecao)}</span><span class="vv-barra"><i style="width:${o.perdidas / max * 100}%"></i></span>
+      <span class="vv-num"><b>${o.perdidas}</b> · ${fmtBRL(o.valor)}${o.compraram ? ` · ${o.compraram} ${o.compraram === 1 ? 'comprou' : 'compraram'} mesmo assim` : ''}</span></button>`;
+  }).join('') || '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente parada nesse período.</div>';
+  const f = vvFiltro;
+  const bot = (q, t) => `<button aria-pressed="${f.quem === q && !f.obj}" onclick="vvFiltrar('${q}')">${t}</button>`;
+  document.getElementById('vv-filtros').innerHTML = bot('abertas', 'Não compraram') + bot('vi', 'Vendas da Vi') + bot('compraram', 'Todas que compraram') +
+    (f.obj ? `<button aria-pressed="true" onclick="vvFiltrar('abertas')">${csEsc(VV_OBJ[f.obj] || f.obj)} ×</button>` : '');
+  const lista = linhas.filter(l => f.quem === 'vi' ? l.da_vi : f.quem === 'compraram' ? l.pedido : !l.pedido && (!f.obj || vvObjecoes(l).includes(f.obj)));
+  document.getElementById('vv-lista').innerHTML = lista.map(l => {
+    const quando = new Date(l.pedido_em || l.ultima_cliente_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const valor = l.pedido ? l.pedido_valor : l.valor;
+    return `<div class="vv-linha"><div><strong>${csEsc(l.nome || 'Cliente')}</strong> <span style="color:var(--text-sec)">final ${csEsc(String(l.wa_id).slice(-4))} · ${quando}</span></div>
+      <div class="vv-num"><b>${valor ? fmtBRL(Number(valor)) : 'sem valor'}</b></div>
+      <div>${l.pedido ? `<span class="vv-tag ok">${csEsc(l.pedido)} · ${csEsc(VV_ORIGEM[l.origem] || 'comprou')}</span>` : ''}${vvObjecoes(l).map(o => `<span class="vv-tag">${csEsc(VV_OBJ[o] || o)}</span>`).join('')} ${csEsc(l.pecas || '')}</div>
+      <div style="text-align:right"><button class="btn-outline" style="font-size:11px;padding:4px 10px;white-space:nowrap" data-wa="${csEsc(l.wa_id)}" onclick="csAbrirConversa(this.dataset.wa)"><i class="ti ti-message-circle"></i> Abrir conversa</button></div>
+      <div class="vv-motivo">${csEsc(l.detalhe || '')}${l.frase ? ` <span class="vv-frase">“${csEsc(l.frase)}”</span>` : ''}</div></div>`;
+  }).join('') || '<div style="font-size:12px;color:var(--text-sec);padding:8px 0">Nenhuma cliente aqui nesse período.</div>';
+}
+
 async function vndCarregar() {
   const st = document.getElementById('vnd-status');
   const { desde, ate } = vndPeriodo();
@@ -8979,18 +9032,6 @@ function avisoCardHTML(icone, titulo, total, frase, linhas, extra, cor) {
     </details>`;
 }
 
-// Selo "NOVA · 09/12" na ficha que entrou no corte hoje ou ontem (09/12/2026). As novas vão para
-// o fim da lista (a ordem é do mais parado para o menos) e o mesmo modelo aparece duas vezes: sem
-// nada marcando, o Anselmo viu só o Macacão do topo e achou que o resto não tinha entrado.
-function crtSeloNova(at, agora) {
-  const t = at ? new Date(at).getTime() : NaN;
-  if (isNaN(t)) return '';
-  const dia = ms => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
-  const ref = agora || Date.now();
-  if (dia(t) !== dia(ref) && dia(t) !== dia(ref - 86400000)) return '';
-  return ` <span class="crt-nova">NOVA · ${dia(t)}</span>`;
-}
-
 // LEVA ESPERANDO TECIDO (09/12/2026). A leva entra no corte no dia da compra, e o tecido chega no
 // dia seguinte ou depois: nesse meio tempo a ficha existe, mas não dá para cortar, e na tela ela
 // era igual à que já tem tecido na mesa. Linha `corte-tecido` = { levas: { '2026-12-09':
@@ -9009,9 +9050,8 @@ function crtAguardaTecido(key, at) {
 // Só a dona marca (a oficina só lê). Sem `key`, chegou o tecido da leva inteira.
 async function crtTecidoChegou(dia, key) {
   if (ehPerfilOficina()) return;
-  const br = dia.slice(8) + '/' + dia.slice(5, 7);
   const nome = key ? ((loadLocal('vc:' + key) || {}).nome || (MODELOS[key] || {}).nome || key) : '';
-  if (!confirm(key ? `Chegou o tecido do ${nome} da leva de ${br}?` : `Chegou TODO o tecido da leva de ${br}?\n\nO aviso some da tela do Anselmo e ele pode cortar.`)) return;
+  if (!confirm(key ? `Chegou o tecido do ${nome}?` : `Chegou TODO o tecido desta leva?\n\nO aviso some da tela do Anselmo e ele pode cortar.`)) return;
   const nuvem = await carregarNuvem(CORTE_TECIDO_KEY);
   if (nuvem === undefined) { alert('Não consegui ler a nuvem agora, nada foi alterado. Tente de novo.'); return; }
   const levas = { ...((nuvem && nuvem.levas) || {}) };
@@ -9023,15 +9063,9 @@ async function crtTecidoChegou(dia, key) {
   if (modeloAtual === '__corte__') renderCorte();
 }
 
-// A aba separa as fichas POR LEVA (09/12/2026, pedido da Bárbara). Leva = o dia em que a ficha
-// entrou no corte, e o nome dela é essa data. O número da vaga (1, 2 ou 3) não serve de nome: é
-// só a posição no cadastro, reaproveitada a cada compra, e não diz qual leva é mais antiga.
-// Ordem: piloto na frente, depois da leva mais antiga para a mais nova. Dentro da leva vale a
-// ordem que a lista já traz (tarja de prioridade primeiro).
-//
-// A leva leva o MESMO nome do corte até a costura: a data em que entrou no corte. Só que
-// `status_at` vira a data da costura quando ela muda de etapa, então a data de origem sai do
-// faturamento do corte, que guarda `ref` = dia em que entrou na mesa. Sem registro = null.
+// Data em que a leva entrou no CORTE. `status_at` vira a data da costura quando ela muda de
+// etapa, então para o que já está em costura a origem sai do faturamento do corte, que guarda
+// `ref` = dia em que entrou na mesa. Sem registro = null. É ela que ordena LEVA 1, 2, 3.
 function crtEntradaNoCorte(key, leva, costuraAt) {
   const f = loadLocal('vc:corte-faturamento') || {};
   const ate = new Date(costuraAt || 0).getTime();
@@ -9042,31 +9076,14 @@ function crtEntradaNoCorte(key, leva, costuraAt) {
     .filter(r => { const t = new Date(r).getTime(); return t < ate && ate - t < 21 * 86400000; });
   return refs.sort().pop() || null;
 }
-function crtGruposDeLeva(levas, agora) {
-  const tz = 'America/Sao_Paulo';
-  const iso = t => new Date(t).toLocaleDateString('en-CA', { timeZone: tz });
-  const hoje = iso(agora || Date.now()), ontem = iso((agora || Date.now()) - 86400000);
-  const grupos = new Map();
-  levas.forEach(l => {
-    const t = l.at ? new Date(l.at).getTime() : NaN;
-    const dia = isNaN(t) ? '' : iso(t);
-    const id = l.piloto ? 'piloto' : (dia || 'sem-data');
-    if (!grupos.has(id)) {
-      const br = dia ? dia.slice(8) + '/' + dia.slice(5, 7) : '';
-      grupos.set(id, {
-        id, dia, fichas: [], pecas: 0, esperando: 0,
-        titulo: l.piloto ? 'PILOTO' : br ? 'LEVA DE ' + br : 'LEVA SEM DATA',
-        quando: l.piloto ? 'cortar na frente de tudo'
-          : dia === hoje ? 'entrou hoje' : dia === ontem ? 'entrou ontem'
-          : br ? new Date(dia + 'T12:00:00Z').toLocaleDateString('pt-BR', { weekday: 'long', timeZone: tz }) : '',
-        nova: !l.piloto && (dia === hoje || dia === ontem),
-      });
-    }
-    const g = grupos.get(id);
-    g.fichas.push(l); g.pecas += l.total; if (l.aguarda) g.esperando++;
-  });
-  const peso = g => g.id === 'piloto' ? '0' : g.id === 'sem-data' ? '1' : g.id;
-  return [...grupos.values()].sort((a, b) => peso(a) < peso(b) ? -1 : peso(a) > peso(b) ? 1 : 0);
+// Blocos da aba CORTE: piloto na frente, depois LEVA 1, 2, 3 com o MESMO número que a Elizete vê
+// na COSTURA (cstNumerarLevas). Sem data no nome desde 09/12/2026, pedido da Bárbara.
+function crtGruposDeLeva(levas) {
+  const pilotos = levas.filter(l => l.piloto);
+  const grupos = cstPorNumero(levas.filter(l => !l.piloto)).map(g => ({ ...g, id: g.num, titulo: 'LEVA ' + g.num }));
+  return pilotos.length
+    ? [{ id: 'piloto', titulo: 'PILOTO', fichas: pilotos, pecas: pilotos.reduce((s, l) => s + l.total, 0), esperando: pilotos.filter(l => l.aguarda).length }, ...grupos]
+    : grupos;
 }
 
 function renderCorte() {
@@ -9187,12 +9204,15 @@ function renderCorte() {
   // grade daquele modelo, em vez de procurá-lo na Confecção. Só para a DONA — o aparelho do
   // cortador não alcança pedido, cliente nem preço, e é isso que a tela do modelo mostra.
   const podeAbrir = !ehPerfilOficina();
+  cstNumerarLevas(levas.concat(cstLevasDe('Em costura')));
   const grupos = crtGruposDeLeva(levas);
-  const nFichas = n => `${n} ficha${n === 1 ? '' : 's'}`, nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
-  // Resumo no topo: quantas levas há e quanto tem em cada uma; tocar leva até ela.
+  const nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
+  const espera = g => g.esperando > g.fichas.length / 2;
+  const statusHTML = g => `<span class="cst-status${espera(g) ? ' espera' : ''}">${espera(g) ? 'ESPERANDO TECIDO' : 'NO CORTE'}</span>`;
+  // Resumo no topo: a leva nova fica lá embaixo, e sem isto ele achou que não tinha entrado.
   const resumo = grupos.length < 2 ? '' : '<div class="crt-levas-nav">' + grupos.map(g =>
-    `<button class="crt-leva-chip${g.esperando ? ' espera' : g.nova ? ' nova' : ''}" onclick="document.getElementById('crt-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
-       <b>${esc(g.titulo)}</b><span>${nFichas(g.fichas.length)} · ${nPecas(g.pecas)}</span>${g.esperando ? '<span>aguardando tecido</span>' : ''}
+    `<button class="crt-leva-chip${espera(g) ? ' espera' : ''}" onclick="document.getElementById('crt-leva-${g.id}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+       <b>${esc(g.titulo)}</b><span>${espera(g) ? 'Esperando tecido' : 'No corte'} · ${nPecas(g.pecas)}</span>
      </button>`).join('') + '</div>';
   const cardHTML = l => {
     const cor = l.aguarda ? '#b45309' : '#7C3AED'; // roxo do "Em corte", igual ao resto do app
@@ -9204,13 +9224,13 @@ function renderCorte() {
             <!-- SEM o selo "2ª LEVA" aqui (pedido da Bárbara, 29/08/2026): para quem corta,
                  leva 1 e 2ª leva são a mesma coisa — um monte de peça para cortar. O número
                  da leva é conversa de produção, e no card só somava ruído ao lado do nome.
-                 Desde 09/12/2026 quem separa uma leva da outra é o bloco "LEVA DE dd/mm" em
-                 volta das fichas (crtGruposDeLeva), com a data em vez do número da vaga.
+                 Desde 09/12/2026 quem separa é o bloco LEVA 1, 2, 3 em volta das fichas, que é a
+                 ordem de idade, e não a vaga do cadastro.
                  O número continua onde tem consequência: no FATURAMENTO do corte, em que cada leva é
                  uma cobrança separada e duas linhas do mesmo modelo ficariam idênticas. -->
             <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${l.ordem === 1 ? ' crt-pos-1' : ''}">${l.ordem}º</span>` : ''}${podeAbrir
               ? `<span class="dash-link" onclick="selectModel(null,'${l.key}')" title="Abrir ${esc(l.nome)}">${esc(l.nome)}</span>`
-              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${l.aguarda ? ' <span class="crt-espera">AGUARDANDO TECIDO</span>' : crtSeloNova(l.at)}${
+              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${l.aguarda ? ' <span class="crt-espera">ESPERANDO TECIDO</span>' : ''}${
               // Aprovada, mas a chave ainda no grupo PILOTOS do data.js (mudar de grupo é
               // commit, não clique — ver PILOTO_KEY). O selo é também o desfazer: sem ele, um
               // clique errado em "Peça aprovada" não teria de onde voltar.
@@ -9264,13 +9284,16 @@ function renderCorte() {
       </div>`;
   };
   el.innerHTML = resumo + grupos.map(g => `
-    <section class="crt-leva${g.esperando ? ' espera' : g.nova ? ' nova' : ''}" id="crt-leva-${g.id}">
+    <section class="crt-leva${espera(g) ? ' espera' : ''}" id="crt-leva-${g.id}">
       <div class="crt-leva-hd">
-        <div class="crt-leva-tit">${esc(g.titulo)}${g.nova && !g.esperando ? ' <span class="crt-nova">NOVA</span>' : ''}</div>
-        <div class="crt-leva-sub">${[g.quando, nFichas(g.fichas.length), nPecas(g.pecas)].filter(Boolean).join(' · ')}</div>
+        <div class="crt-leva-tit">${esc(g.titulo)}</div>
+        ${statusHTML(g)}
+        <div class="cst-leva-pc">${nPecas(g.pecas)}</div>
         ${g.esperando ? `<div class="crt-leva-espera"><span>${g.esperando === g.fichas.length
-          ? 'AGUARDANDO TECIDO, NÃO CORTAR AINDA' : 'SÓ PARTE DO TECIDO CHEGOU, NÃO CORTAR AS FICHAS AMARELAS'}</span>${podeAbrir
-          ? `<button class="crt-leva-chegou" onclick="crtTecidoChegou('${g.dia}')">Chegou todo o tecido</button>` : ''}</div>` : ''}
+          ? 'Não cortar ainda' : g.fichas.length - g.esperando <= 3
+            ? 'Por enquanto só cortar ' + esc(g.fichas.filter(l => !l.aguarda).map(l => l.nome).join(' e '))
+            : 'Não cortar as fichas marcadas em amarelo'}</span>${podeAbrir
+          ? `<button class="crt-leva-chegou" onclick="crtTecidoChegou('${crtDiaDaLeva(g.fichas.find(l => l.aguarda).at)}')">Chegou todo o tecido</button>` : ''}</div>` : ''}
       </div>
       <div class="crt-grid">${g.fichas.map(cardHTML).join('')}</div>
     </section>`).join('') + crtHistoricoHTML();
@@ -9432,7 +9455,6 @@ function abrirCostura(item) {
 // mais da mesma compra. Dia com menos de CST_COMPLEMENTO peças soma na leva anterior. Foi o que
 // fez aparecer uma "leva de 07/12" com 6 peças que ninguém sabia o que era.
 const CST_COMPLEMENTO = 10;
-var cstNumeros = {}; // 'modelo|vaga' → número na tela; a ficha impressa usa o mesmo
 function cstNumerarLevas(todas) {
   const pecas = {};
   todas.forEach(l => {
@@ -9446,9 +9468,13 @@ function cstNumerarLevas(todas) {
     if (n === 0 || pecas[dia] >= CST_COMPLEMENTO) n++;
     numero[dia] = n;
   });
-  cstNumeros = {};
-  todas.forEach(l => { l.num = numero[l.dia]; cstNumeros[l.key + '|' + l.leva] = l.num; });
+  todas.forEach(l => { l.num = numero[l.dia]; });
   return todas;
+}
+// O número que a ficha IMPRESSA leva, igual ao da tela.
+function cstNumeroDaLeva(key, leva) {
+  const l = cstNumerarLevas(cstLevasDe('Em costura').concat(cstLevasDe('Em corte'))).find(x => x.key === key && x.leva === leva);
+  return l ? l.num : 0;
 }
 // O mesmo modelo em duas fichas da mesma leva (leva + complemento) sai numa linha só.
 function cstSomarModelos(fichas) {
@@ -14249,7 +14275,7 @@ async function gerarFicha(keyArg, levaArg) {
   const hoje = new Date().toLocaleDateString('pt-BR');
   // Mesma data que separa as levas na aba CORTE: é o que casa o papel com a tela.
   const levaAt = saved['status' + sfx(leva) + '_at'];
-  const numCst = status === 'Em costura' && typeof cstNumeros !== 'undefined' && cstNumeros[key + '|' + leva];
+  const numLeva = cstNumeroDaLeva(key, leva);
   const levaDe = status === 'Em corte' && levaAt && !isNaN(new Date(levaAt))
     ? new Date(levaAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
   const prazoFmt = prazo ? new Date(prazo + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
@@ -14401,7 +14427,7 @@ async function gerarFicha(keyArg, levaArg) {
       <div class="brand-mark">Vista Conecte &nbsp;•&nbsp; Gestão de Confecção</div>
       <div class="ficha-titulo">FICHA TÉCNICA</div>
       ${piloto ? '<div class="ficha-piloto">Piloto — peça de prova</div>' : ''}
-      <div class="ficha-leva">${numCst ? 'LEVA ' + numCst : leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}${levaDe ? ' · LEVA DE ' + levaDe : ''}</div>
+      <div class="ficha-leva">${numLeva ? 'LEVA ' + numLeva : leva > 1 ? leva + 'ª leva de produção' : 'Leva principal'}${levaDe ? ' · ' + levaDe : ''}</div>
     </div>
     <div class="header-meta">
       <div>Data <strong>${hoje}</strong></div>

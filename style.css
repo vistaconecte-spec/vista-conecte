@@ -628,26 +628,25 @@ input[type=number].ci:focus {
 }
 .crt-grid .crt-card { margin-bottom: 0; }
 
-/* Aba CORTE separada por leva (09/12/2026): cada leva é um bloco com cabeçalho cheio, e a que
-   acabou de entrar é verde. A distância entre blocos é maior que entre fichas da mesma leva. */
+/* Aba CORTE separada por leva (09/12/2026): cada leva é um bloco com cabeçalho cheio, amarelo
+   quando espera tecido. A distância entre blocos é maior que entre fichas da mesma leva. */
 .crt-leva { margin-top: 44px; scroll-margin-top: 70px; }
 .crt-leva:first-of-type { margin-top: 0; }
 .crt-leva .crt-grid { gap: 22px; }
 .crt-leva-hd {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   background: #7C3AED; color: #fff; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px;
 }
-.crt-leva.nova .crt-leva-hd { background: #15803d; }
-.crt-leva.nova .crt-card { border-color: #15803d; }
 .crt-leva.espera .crt-leva-hd { background: #fcd34d; color: #451a03; }
-.crt-card.espera, .crt-leva.nova .crt-card.espera { border-color: #d97706; }
-.crt-leva-espera { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 17px; font-weight: 800; }
+.crt-card.espera { border-color: #d97706; }
+.crt-leva-espera { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; font-weight: 800; }
 .crt-leva-chegou { font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; border: 0; border-radius: var(--radius); padding: 8px 14px; background: #451a03; color: #fff; }
 .crt-espera { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; background: #fcd34d; color: #451a03; border-radius: 4px; padding: 2px 6px; vertical-align: middle; }
 /* Aba COSTURA: mesmo bloco, no azul de "Em costura". */
 .cst-levas .crt-leva-hd { background: #0e7490; }
-.cst-levas .crt-leva-hd { align-items: center; justify-content: flex-start; gap: 10px; }
-.cst-status { font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 4px 9px; border-radius: 6px; background: #fff; color: #0e7490; white-space: nowrap; }
+.cst-status { font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 4px 9px; border-radius: 6px; background: #fff; color: #5b21b6; white-space: nowrap; }
+.cst-levas .crt-leva-hd .cst-status { color: #0e7490; }
+.crt-leva.espera .cst-status { background: #451a03; color: #fcd34d; }
 .cst-status.corte { background: #7C3AED; color: #fff; }
 .cst-status.espera { background: #fcd34d; color: #451a03; }
 .cst-leva-pc { margin-left: auto; font-size: 14px; font-weight: 800; white-space: nowrap; }
@@ -655,8 +654,6 @@ input[type=number].ci:focus {
 .cst-vem b { font-size: 14px; font-weight: 800; }
 .aviso-leva { margin: 14px 0 4px; padding: 7px 10px; border-radius: 8px; background: rgba(124,58,237,.10); color: #6d28d9; font-size: 12px; font-weight: 800; }
 .crt-leva-tit { font-size: 20px; font-weight: 800; letter-spacing: .03em; }
-.crt-leva-hd .crt-nova { background: #fff; color: #15803d; font-size: 11px; }
-.crt-leva-sub { font-size: 14px; font-weight: 600; }
 .crt-levas-nav { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; }
 .crt-leva-chip {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; font-family: inherit;
@@ -664,7 +661,6 @@ input[type=number].ci:focus {
 }
 .crt-leva-chip b { font-size: 14px; }
 .crt-leva-chip span { font-size: 12px; font-weight: 600; }
-.crt-leva-chip.nova { color: #15803d; border-color: #15803d; }
 .crt-leva-chip.espera { color: #92400e; border-color: #d97706; }
 
 /* A cor da etapa contorna o card INTEIRO (era faixa de 4px só na esquerda até 15/08):
@@ -814,11 +810,6 @@ input[type=number].ci:focus {
   font-size: 10px; font-weight: 800; letter-spacing: .04em;
   background: rgba(180,83,9,0.12); color: #b45309;
   border-radius: 4px; padding: 2px 7px; vertical-align: middle;
-}
-/* Ficha que entrou no corte hoje ou ontem (ver crtSeloNova no main.js). */
-.crt-nova {
-  display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
-  color: #fff; background: #16a34a; border-radius: 4px; padding: 2px 6px; vertical-align: middle;
 }
 /* Aprovada e ainda no grupo PILOTOS do data.js: some quando a chave for movida no código.
    É clicável porque é daqui que se desfaz a aprovação. */
