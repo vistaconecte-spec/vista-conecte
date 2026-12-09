@@ -11,3 +11,5 @@ create table if not exists public.avisos_voz (
 alter table public.avisos_voz enable row level security;
 revoke all on public.avisos_voz from anon, authenticated;
 create index if not exists avisos_voz_abertos on public.avisos_voz (criado_em) where falado_em is null and texto_em is null;
+-- este projeto não dá permissão sozinho em tabela nova (sem isto a API responde 403)
+grant select, insert, update on public.avisos_voz to service_role;
