@@ -8933,6 +8933,18 @@ function avisoCardHTML(icone, titulo, total, frase, linhas, extra, cor) {
     </details>`;
 }
 
+// Selo "NOVA · 09/12" na ficha que entrou no corte hoje ou ontem (09/12/2026). As novas vão para
+// o fim da lista (a ordem é do mais parado para o menos) e o mesmo modelo aparece duas vezes: sem
+// nada marcando, o Anselmo viu só o Macacão do topo e achou que o resto não tinha entrado.
+function crtSeloNova(at, agora) {
+  const t = at ? new Date(at).getTime() : NaN;
+  if (isNaN(t)) return '';
+  const dia = ms => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const ref = agora || Date.now();
+  if (dia(t) !== dia(ref) && dia(t) !== dia(ref - 86400000)) return '';
+  return ` <span class="crt-nova">NOVA · ${dia(t)}</span>`;
+}
+
 function renderCorte() {
   const el    = document.getElementById('corte-lista');
   const compraEl = document.getElementById('corte-compra');
@@ -9060,7 +9072,7 @@ function renderCorte() {
                  uma cobrança separada e duas linhas do mesmo modelo ficariam idênticas. -->
             <div class="crt-nome">${l.prioritaria ? `<span class="crt-pos${l.ordem === 1 ? ' crt-pos-1' : ''}">${l.ordem}º</span>` : ''}${podeAbrir
               ? `<span class="dash-link" onclick="selectModel(null,'${l.key}')" title="Abrir ${esc(l.nome)}">${esc(l.nome)}</span>`
-              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${
+              : esc(l.nome)}${l.piloto ? ' <span class="crt-piloto">PILOTO</span>' : ''}${crtSeloNova(l.at)}${
               // Aprovada, mas a chave ainda no grupo PILOTOS do data.js (mudar de grupo é
               // commit, não clique — ver PILOTO_KEY). O selo é também o desfazer: sem ele, um
               // clique errado em "Peça aprovada" não teria de onde voltar.
