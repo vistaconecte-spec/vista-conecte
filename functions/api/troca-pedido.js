@@ -144,7 +144,7 @@ async function escolher(env, gql, b) {
   if (!order) return { status: 404, erro: 'pedido original não encontrado' };
   const pub = pedidoPublico(order, []).itens;
   const itens = (Array.isArray(b.itens) ? b.itens : []).map(e => {
-    const linha = pub.find(i => i.id === e.line_id), nova = linha && linha.opcoes_troca.find(o => o.id === e.nova_variante_id);
+    const linha = pub.find(i => i.id === e.line_id), nova = linha && [...linha.opcoes_troca, ...(linha.mesma_peca ? [linha.mesma_peca] : [])].find(o => o.id === e.nova_variante_id);
     return nova ? itemDeTroca(linha, nova) : null;
   });
   if (!itens.length || itens.includes(null)) return { status: 422, erro: 'escolha a peça e o tamanho novo' };
@@ -174,7 +174,7 @@ export async function onRequestPost({ env, request }) {
     if (b.acao === 'opcoes') {
       const order = await lerPedidoComOpcoes(env, String(b.pedido || '').replace(/\D/g, ''));
       if (!order) return json({ erro: 'pedido não encontrado' }, 404);
-      return json({ ok: true, itens: pedidoPublico(order, []).itens.map(i => ({ id: i.id, titulo: i.titulo, variante: i.variante, opcoes: i.opcoes_troca })) });
+      return json({ ok: true, itens: pedidoPublico(order, []).itens.map(i => ({ id: i.id, titulo: i.titulo, variante: i.variante, opcoes: [...i.opcoes_troca, ...(i.mesma_peca ? [{ ...i.mesma_peca, titulo: i.mesma_peca.titulo + ' (a mesma)' }] : [])] })) });
     }
     if (b.acao === 'escolher') {
       const r = await escolher(env, gql, b);

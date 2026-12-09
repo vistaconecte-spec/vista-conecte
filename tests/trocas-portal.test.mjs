@@ -95,6 +95,12 @@ console.log('\n3) Conferência do envio');
   ok('troca válida guarda a variante nova e limpa o texto', [v.itens?.[0].nova_variante, v.itens?.[0].obs, v.itens?.[0].valor_unit], ['Uva / M', 'ficou larga', 135.95]);
   ok('variante que não é do produto é recusada', !!T.validarSolicitacao(pub, [{ ...troca, nova_variante_id: 'outro-produto' }]).erro, true);
   ok('peça de outro pedido é recusada', !!T.validarSolicitacao(pub, [{ ...troca, line_id: 'gid://shopify/LineItem/999' }]).erro, true);
+  // Sabrina #10094 (09/12/2026): comprou 34, veio um pé 34 e outro 35, e o portal não deixava pedir o 34 de novo
+  const mesma = pub.itens[0].mesma_peca;
+  ok('a mesma peça vem separada das opções', !!mesma && !pub.itens[0].opcoes_troca.some(o => o.id === mesma.id), true);
+  ok('mesma peça vale quando veio errada', T.validarSolicitacao(pub, [{ ...troca, nova_variante_id: mesma.id, motivo: 'Veio peça errada' }]).itens?.[0].nova_variante, mesma.titulo);
+  ok('mesma peça vale com defeito', !T.validarSolicitacao(pub, [{ ...troca, nova_variante_id: mesma.id, motivo: 'Defeito na peça' }]).erro, true);
+  ok('mesma peça não vale por outro motivo', !!T.validarSolicitacao(pub, [{ ...troca, nova_variante_id: mesma.id, motivo: 'Ficou grande' }]).erro, true);
   ok('motivo fora da lista é recusado', !!T.validarSolicitacao(pub, [{ ...troca, motivo: 'qualquer' }]).erro, true);
   ok('preço mandado pela página é ignorado', T.validarSolicitacao(pub, [{ ...troca, valor_unit: 9999 }]).itens[0].valor_unit, 135.95);
   const credito = { line_id: 'gid://shopify/LineItem/2', tipo: 'credito', motivo: 'Ficou pequeno', qtd: 2 };

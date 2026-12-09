@@ -247,7 +247,9 @@
           Array.from({ length: it.qtd_disponivel }, function (_, k) { return '<option>' + (k + 1) + '</option>'; }).join('') + '</select></div>'
         : '';
       var opcoesTroca = it.opcoes_troca.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.titulo) + '</option>'; }).join('');
-      var semTroca = !it.opcoes_troca.length;
+      // Veio errada ou com defeito: a cliente pode pedir a mesma que comprou (Sabrina #10094, 09/12/2026)
+      if (it.mesma_peca) opcoesTroca += '<option value="' + esc(it.mesma_peca.id) + '">' + esc(it.mesma_peca.titulo) + ' (a mesma que comprei, veio errada ou com defeito)</option>';
+      var semTroca = !opcoesTroca;
       return '<div class="peca" id="p' + i + '">' + topo +
         '<label class="marcar"><input type="checkbox" data-i="' + i + '" class="js-marcar"> Quero trocar ou devolver esta peça</label>' +
         '<div class="opcoes" id="o' + i + '" hidden>' + qtdSel +

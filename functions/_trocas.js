@@ -30,6 +30,10 @@ export const MOTIVOS = [
   'Outro motivo',
 ];
 
+// Nestes dois a cliente pode pedir a MESMA peça de novo (09/12/2026, Sabrina #10094: comprou Flat 34, recebeu um pé 34
+// e outro 35, e o portal não oferecia o 34 porque era o tamanho que ela já tinha comprado).
+export const MOTIVOS_MESMA_PECA = ['Defeito na peça', 'Veio peça errada'];
+
 const DIA = 86400000;
 
 export function normalizarPedido(v) {
@@ -165,6 +169,7 @@ export function pedidoPublico(order, docs, agora = new Date()) {
       // Avulso cuja cor não existe no produto da loja (o Cropped Canelado Cinza só existe dentro
       // do conjunto): os outros tamanhos da mesma peça entram como avulso no pedido de troca.
       const opcoes = !li.variant && !atual ? [...outrosTamanhosAvulso(li.title), ...daLoja] : daLoja;
+      const mesma = ((li.product && li.product.variants && li.product.variants.nodes) || []).find(v => v.id === atual && v.availableForSale !== false);
       return {
         id: li.id,
         titulo: li.title,
@@ -174,6 +179,7 @@ export function pedidoPublico(order, docs, agora = new Date()) {
         qtd,
         qtd_disponivel: Math.max(0, qtd - (ja[li.id] || 0) - (naShopify[li.id] || 0)),
         opcoes_troca: opcoes,
+        mesma_peca: mesma ? { id: mesma.id, titulo: mesma.title } : null,
       };
     });
   const nome = (order.shippingAddress && order.shippingAddress.firstName) || (order.customer && order.customer.firstName) || '';
@@ -211,6 +217,10 @@ export function validarSolicitacao(pub, pedidos) {
     let nova = null;
     if (tipo === 'troca') {
       nova = it.opcoes_troca.find(o => o.id === s.nova_variante_id);
+      if (!nova && it.mesma_peca && it.mesma_peca.id === s.nova_variante_id) {
+        if (!MOTIVOS_MESMA_PECA.includes(motivo)) return { erro: `Para receber ${it.titulo} igual à que você comprou, escolha o motivo "Veio peça errada" ou "Defeito na peça".` };
+        nova = it.mesma_peca;
+      }
       if (!nova) return { erro: `Escolha o tamanho ou a cor nova de ${it.titulo}.` };
     }
     itens.push({
