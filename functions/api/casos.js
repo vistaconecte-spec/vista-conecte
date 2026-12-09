@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, TEMPLATE_ALERTA, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 
@@ -147,8 +147,8 @@ async function buscarPedido(env, numero, agora = Date.now(), ctx = null) {
     encontrado: true, hoje: hojeTexto(agora), numero: o.name, criado_em: o.created_at,
     pagamento: o.financial_status, meio: (o.payment_gateway_names || []).join(', ') || null,
     cancelado_em: o.cancelled_at, total: o.total_price, pecas: o.subtotal_price,
-    itens: (o.line_items || []).map(i => `${i.quantity}x ${i.title}${i.variant_title ? ' (' + i.variant_title + ')' : ''}`),
-    pago_por_item: (o.line_items || []).map(pagoPorItem),
+    itens: itensAtuais(o.line_items).map(i => `${i.quantity}x ${i.title}${i.variant_title ? ' (' + i.variant_title + ')' : ''}`),
+    pago_por_item: itensAtuais(o.line_items).map(pagoPorItem),
     frete: (o.shipping_lines || []).map(s => `${s.title} R$ ${s.price}`),
     envio: o.fulfillment_status || 'não enviado',
     nota_fiscal: nota && nota.status === 'enviada' && nota.chave ? { numero: nota.numero_nota || null, chave: String(nota.chave).replace(/\D/g, '') } : null,
@@ -183,8 +183,8 @@ async function outrosPedidos(env, emails, jaTem) {
     for (const o of ((await r.json()).orders || [])) {
       if (jaTem.has(o.name) || out.some(x => x.numero === o.name)) continue;
       out.push({ numero: o.name, criado_em: o.created_at, pagamento: o.financial_status, cancelado_em: o.cancelled_at, total: o.total_price,
-        envio: o.fulfillment_status || 'não enviado', itens: (o.line_items || []).map(i => `${i.quantity}x ${i.title}${i.variant_title ? ' (' + i.variant_title + ')' : ''}`),
-        pago_por_item: (o.line_items || []).map(pagoPorItem),
+        envio: o.fulfillment_status || 'não enviado', itens: itensAtuais(o.line_items).map(i => `${i.quantity}x ${i.title}${i.variant_title ? ' (' + i.variant_title + ')' : ''}`),
+        pago_por_item: itensAtuais(o.line_items).map(pagoPorItem),
         etiquetas: (o.fulfillments || []).map(f => ({ em: f.created_at, rastreio: f.tracking_number })),
         estornado: (o.refunds || []).reduce((s, x) => s + (x.transactions || []).reduce((t, y) => t + (parseFloat(y.amount) || 0), 0), 0) });
     }
@@ -836,7 +836,7 @@ async function triar(env, casoId) {
   const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
   if (!lido) return { erro: 'resposta da IA sem JSON' };
   return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
-    estorno_visto: (d.pedidos || []).some(p => p.da_cliente && ((p.estornos_shopify || []).some(x => x.valor > 0) || (p.mercado_pago && p.mercado_pago.devolvido > 0))),
+    travas: travasDoCaso(d), a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
     uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
 }
 

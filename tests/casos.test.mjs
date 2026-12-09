@@ -566,5 +566,20 @@ console.log('\nCancelamento tem aba própria e não vira "devolução não posta
   ok('aba Cancelamentos com as duas etapas', main.includes("['cancelar', 'Cancelar na Shopify'") && main.includes("['estornar', 'Fazer o estorno'") && html.includes('id="trc-pill-canc"'), true);
 }
 
+console.log('\nTriagem automática dos casos abertos (09/12/2026)');
+{
+  ok('lê a triagem', C.lerTriagem('ok {"situacao":"resolvido","certeza":"alta","prova":"entregue 20/11","falta":"","valor":null,"data_da_cliente":null}'),
+    { situacao: 'resolvido', certeza: 'alta', prova: 'entregue 20/11', falta: '', valor: null, data_da_cliente: null });
+  ok('situação inventada é descartada', C.lerTriagem('{"situacao":"fechar já"}'), null);
+  ok('certeza fora do combinado vira baixa', C.lerTriagem('{"situacao":"equipe","certeza":"total"}').certeza, 'baixa');
+  ok('data mal escrita vira null', C.lerTriagem('{"situacao":"equipe","data_da_cliente":"sábado"}').data_da_cliente, null);
+  ok('entrega casada pelo código, com espaço no meio', Object.keys(C.entregasDoCaso({ pedidos: [{ etiquetas: [{ rastreio: 'AE 058 992 551 BR' }, { rastreio: 'LDI7XXFE' }] }] },
+    { AE058992551BR: { entregue_em: '2026-11-02T12:00:00Z', postado: true }, LDI7XXFE: { postado: true, entregue_em: null } })), ['AE058992551BR', 'LDI7XXFE']);
+  ok('peça removida do pedido não aparece', C.itensAtuais([{ title: 'PP', quantity: 1, current_quantity: 0 }, { title: 'P', quantity: 2, current_quantity: 1 }, { title: 'M', quantity: 1 }]).map(i => i.quantity + i.title), ['1P', '1M']);
+  ok('troca em aberto segura o caso (Aline #9530)', C.travasDoCaso({ devolucoes_no_painel: [{ lista: 'troca ou devolução', status: 'pendente' }] }), ['troca ou devolução em aberto no painel']);
+  ok('prazo vencido sem envio segura', C.travasDoCaso({ pedidos: [{ numero: '#1', da_cliente: true, envio: 'não enviado', prazo: { passou_do_prazo: true } }] }).length, 1);
+  ok('tudo resolvido não segura', C.travasDoCaso({ aprovacoes: [{ status: 'feito' }], devolucoes_no_painel: [{ lista: 'estorno ou crédito', etapa: 'concluido' }, { lista: 'troca ou devolução', status: 'resolvido' }], pedidos: [{ da_cliente: true, envio: 'fulfilled' }] }), []);
+}
+
 console.log(`\n${total - falhas}/${total} passaram`);
 if (falhas) process.exit(1);

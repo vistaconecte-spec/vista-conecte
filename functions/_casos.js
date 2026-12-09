@@ -505,6 +505,17 @@ export function lerTriagem(texto) {
       data_da_cliente: /^\d{4}-\d{2}-\d{2}$/.test(String(j.data_da_cliente || '')) ? j.data_da_cliente : null };
   } catch (_) { return null; }
 }
+// Fatos que seguram o caso aberto mesmo que a IA diga "resolvido". Sem palavra-chave: só estado gravado no sistema.
+export function travasDoCaso(d) {
+  const out = [];
+  for (const a of d.aprovacoes || []) if (a.status === 'pendente' || a.status === 'aprovado') out.push('decisão de dinheiro em aberto');
+  for (const x of d.devolucoes_no_painel || []) {
+    if (x.lista === 'estorno ou crédito' && x.etapa !== 'concluido') out.push('estorno ou crédito em aberto no painel');
+    if (x.lista !== 'estorno ou crédito' && x.status !== 'resolvido') out.push('troca ou devolução em aberto no painel');
+  }
+  for (const p of d.pedidos || []) if (p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && p.prazo && p.prazo.passou_do_prazo) out.push('pedido ' + p.numero + ' com prazo vencido sem envio');
+  return [...new Set(out)];
+}
 // Entrega de cada código citado no caso, lida da Frenet pelo robô (hist:entregas-frenet)
 export function entregasDoCaso(dossie, itens = {}) {
   const t = JSON.stringify([dossie.pedidos, dossie.outros_pedidos_da_cliente, dossie.pedidos_de_troca_na_shopify, dossie.reversas_do_pedido, dossie.devolucoes_no_painel]);
