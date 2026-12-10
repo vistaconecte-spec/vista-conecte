@@ -295,8 +295,10 @@ export async function onRequestGet({ request, env }) {
       const token = await tokenValido(env);
       const d = await diagnosticar(env, token, ref, q.get('ignorar_nota'));
       if (!d.pedido) return json({ erro: 'pedido não encontrado no Bling' }, 404);
-      // Continuam valendo todas as travas, menos as três que a nota parcial existe pra contornar
-      const IGNORA = /^(pedido tem reembolso|itens do pedido mudaram|total diferente)/;
+      // Continuam valendo todas as travas, menos as que a nota parcial existe pra contornar. "total do
+      // pedido é zero" olha o total do PEDIDO NO BLING (desatualizado na troca, item antigo com 100% de
+      // desconto); a nota parcial usa o total calculado da Shopify (abaixo), não esse (#10578, 10/12/2026).
+      const IGNORA = /^(pedido tem reembolso|itens do pedido mudaram|total diferente|total do pedido é zero)/;
       let motivos = d.decisao.motivos.filter(m => !IGNORA.test(m));
       const order = d.order;
       // &contato=ID_DO_CONTATO_NO_BLING (25/11/2026, #9526 da Zevania): pedido lançado à mão sem CPF, e a cliente já
