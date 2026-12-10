@@ -774,29 +774,34 @@ async function mudarVi(acao) {
 }
 
 // Resolvida não fecha o caso do CRM da Vi (30/10/2026: o aviso das 9h seguia em 51 casos depois de a Marcelly resolver
-// vários). Depois do clique, os casos abertos desta cliente aparecem aqui e ela fecha os que acabaram; dinheiro não fecha.
+// vários). Depois do clique, os casos abertos desta cliente aparecem aqui e ela fecha os que acabaram. No de dinheiro o sistema
+// confere pagamento, estorno e conversa antes de fechar e, se não acabou, diz o que falta (10/12/2026).
 function desenharCasos(casos) {
   const box = $('c-casos');
   if (!box) return;
   if (!casos.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="casos-ab"><div class="tit"><span>${casos.length === 1 ? 'Ela tem 1 caso aberto' : `Ela tem ${casos.length} casos abertos`}. Já acabou?</span><button data-fechar-box>Deixar aberto</button></div>`
     + casos.map(c => `<div class="caso" data-caso="${c.id}"><div class="txt">#${c.id} ${esc(c.tipo)}${c.pedido ? ` · pedido ${esc(c.pedido)}` : ''}<div class="res">${esc(c.resumo)}</div></div>`
-      + (c.dinheiro ? '<span class="fim">Dinheiro, fica com a Bárbara</span>' : `<button class="acao ok" data-fechar="${c.id}">${ICONE_OK}<span>Fechar caso</span></button>`) + '</div>').join('')
+      + `<button class="acao ok" data-fechar="${c.id}"${c.dinheiro ? ' data-conferir="1"' : ''}>${ICONE_OK}<span>${c.dinheiro ? 'Conferir e fechar' : 'Fechar caso'}</span></button>` + '</div>').join('')
     + '</div>';
   box.onclick = async e => {
     if (e.target.closest('[data-fechar-box]')) { box.innerHTML = ''; return; }
     const b = e.target.closest('[data-fechar]');
     if (!b || b.disabled) return;
     b.disabled = true;
+    const rotulo = b.querySelector('span'), antes = rotulo.textContent;
+    if (b.dataset.conferir) rotulo.textContent = 'Conferindo...';
     try {
       const r = await fetch('/api/casos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-        body: JSON.stringify({ acao: 'executar', tipo: 'fechar_conversa', caso_id: Number(b.dataset.fechar) }) });
+        body: JSON.stringify(b.dataset.conferir ? { acao: 'conferir_fechar', caso_id: Number(b.dataset.fechar) }
+          : { acao: 'executar', tipo: 'fechar_conversa', caso_id: Number(b.dataset.fechar) }) });
       if (r.status === 401) throw semSessao();
       const d = await r.json().catch(() => ({}));
       if (!d.ok) throw new Error(d.so_leitura ? 'Os botões estão travados agora, o caso não foi fechado.' : (d.erro || 'erro ' + r.status));
       b.outerHTML = '<span class="fim">Fechado</span>';
     } catch (err) {
       b.disabled = false;
+      rotulo.textContent = antes;
       avisar(err.message, true);
     }
   };

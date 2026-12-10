@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, marcarEncaminhadas, notaNoPedido,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, comprasRefeitas, aprovacoesCumpridas, marcarEncaminhadas, notaNoPedido,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 import { avisarBarbara } from '../_aviso-barbara.js';
@@ -258,6 +258,12 @@ async function abrirCaso(env, { caso_id, wa_id, pedido }, agora = Date.now()) {
   const emails = [...new Set([...pedidos.map(p => p._email).filter(Boolean), ...ctx.emails])];
   pedidos.forEach(p => { delete p._email; });
   const outros = await outrosPedidos(env, emails, new Set(pedidos.map(p => p.numero))).catch(() => []);
+  // O pedido pago da compra refeita entra por inteiro: sem o Mercado Pago dele a triagem pedia para alguém conferir.
+  for (const r of comprasRefeitas(pedidos, outros)) {
+    if (r.mercado_pago || !outros.some(o => o.numero === r.pago_em_outro)) continue;
+    const p = await buscarPedido(env, r.pago_em_outro, agora, { ...ctx, emails }).catch(() => null);
+    if (p && p.da_cliente) { delete p._email; pedidos.push(p); outros.splice(outros.findIndex(o => o.numero === r.pago_em_outro), 1); }
+  }
   const daCli = [...pedidos.filter(p => p.da_cliente).map(p => p.numero), ...outros.map(p => p.numero)];
   const listas = await sb(env, true).get('vc_modelos?id=in.(retorno,estorno,reversas-resultado,rastreio-trocas)&select=id,dados').catch(() => null);
   const doc = id => ((listas || []).find(x => x.id === id) || {}).dados;
@@ -279,11 +285,12 @@ async function abrirCaso(env, { caso_id, wa_id, pedido }, agora = Date.now()) {
     promessas_da_equipe: promessasDaEquipe(msgs, { agora }),
     pedidos,
     outros_pedidos_da_cliente: outros,
+    compra_refeita: comprasRefeitas(pedidos, outros),
     devolucoes_no_painel: devolucoes,
     reversas_do_pedido: reversas,
     pedidos_de_troca_na_shopify: trocasShopify,
     feito_pelo_painel: id ? log.acoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ tipo: a.tipo, em: a.em, texto: String(a.texto || '').slice(0, 200) })) : [],
-    aprovacoes: id ? log.aprovacoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ categoria: a.categoria, valor: a.valor, status: a.status, nota: a.nota || null })) : [],
+    aprovacoes: id ? log.aprovacoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ id: a.id, pedido: a.pedido, criado_em: a.criado_em, categoria: a.categoria, valor: a.valor, status: a.status, nota: a.nota || null })) : [],
     pode_fechar: id ? podeFechar(id, log) : { ok: false, motivo: 'sem caso' },
   };
 }
@@ -839,8 +846,42 @@ async function triar(env, casoId) {
   const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
   if (!lido) return { erro: 'resposta da IA sem JSON' };
   return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
-    travas: travasDoCaso(d), a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
+    travas: travasDoCaso(d), cumpridas: aprovacoesCumpridas(d).map(a => a.id), a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
     uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
+}
+
+// Dá baixa nas aprovações de estorno que o Mercado Pago já pagou. Confere de novo aqui, não confia em quem chamou.
+async function baixarCumpridas(env, casoId, agora = Date.now()) {
+  if (soLeitura(env)) return { ok: false, so_leitura: true };
+  const ids = aprovacoesCumpridas(await abrirCaso(env, { caso_id: casoId })).map(a => a.id);
+  if (!ids.length) return { ok: true, baixadas: 0 };
+  let n = 0;
+  await mudarDoc(env, DOC_LOG, d => {
+    n = 0;
+    for (const a of d.aprovacoes || []) {
+      if (!ids.includes(a.id) || (a.status !== 'pendente' && a.status !== 'aprovado')) continue;
+      a.status = 'feito'; a.feito_em = new Date(agora).toISOString(); a.nota_feito = 'estorno confirmado no Mercado Pago (baixa automática)'; n++;
+      d.acoes = d.acoes || [];
+      d.acoes.push({ id: novoId('ac_'), caso_id: a.caso_id, pedido: a.pedido, tipo: 'aprovacao_feita', texto: `${a.categoria} ${a.valor} ${a.nota_feito}`, em: a.feito_em });
+    }
+  }, logVazio);
+  return { ok: true, baixadas: n };
+}
+
+// Caso de dinheiro pelo botão da equipe (10/12/2026): a Marcelly via que tinha acabado, não conseguia fechar e escrevia para
+// a Bárbara. Agora o sistema confere na hora com as mesmas duas leituras e travas da rotina e fecha, ou diz o que falta.
+async function conferirEFechar(env, casoId, agora = Date.now()) {
+  if (soLeitura(env)) return { ok: false, so_leitura: true };
+  const leituras = await Promise.all([triar(env, casoId), triar(env, casoId)]);
+  const ruim = leituras.find(r => r.situacao !== 'resolvido' || r.certeza !== 'alta' || (r.travas || []).length || (r.falta && !/^\s*nada/i.test(r.falta)));
+  if (ruim) {
+    if (ruim.erro) return { ok: false, erro: 'Não consegui conferir agora, tente de novo em um minuto.' };
+    return { ok: false, erro: 'Ainda não acabou. ' + (ruim.falta ? 'Falta ' + ruim.falta.charAt(0).toLowerCase() + ruim.falta.slice(1) : (ruim.travas || []).join('; ') || 'o sistema ainda não tem a prova de que está resolvido.') };
+  }
+  await baixarCumpridas(env, casoId, agora);
+  await sb(env).send('PATCH', `wati_sac_casos?id=eq.${casoId}&status=eq.aberto`, { status: 'resolvido', atualizado_at: new Date(agora).toISOString() }, 'return=minimal');
+  await registrar(env, { caso_id: casoId, tipo: 'fechar', texto: 'Conferido pelo sistema e fechado pelo botão da equipe. ' + leituras[0].prova, em: new Date(agora).toISOString() });
+  return { ok: true, feito: 'caso fechado' };
 }
 
 // ── Rota ────────────────────────────────────────────────────────────────────────
@@ -884,6 +925,8 @@ export async function onRequestPost({ request, env }) {
       return J({ resultado: await ferramenta(env, b.nome, b.input) });
     }
     if (b.acao === 'triar') return J(ehNum(b.caso_id) ? await triar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
+    if (b.acao === 'baixar_cumpridas') return J(ehNum(b.caso_id) ? await baixarCumpridas(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
+    if (b.acao === 'conferir_fechar') return J(ehNum(b.caso_id) ? await conferirEFechar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'executar') return J(await executar(env, b));
     if (b.acao === 'decidir') return J(await decidir(env, b));
     if (b.acao === 'feito') return J(await marcarFeito(env, b));

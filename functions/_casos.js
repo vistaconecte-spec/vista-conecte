@@ -502,6 +502,7 @@ Cuidados:
 - Cliente que deu uma data para receber e o pedido ainda não foi enviado: não é resolvido.
 - Os itens do pedido já vêm sem as peças que foram removidas dele. Não deduza peça a mais pela diferença de valores.
 - Anotação da equipe no resumo com data é fato conferido e vale mais que dedução sua.
+- "compra_refeita": o primeiro pedido venceu sem pagamento, por isso ela recebeu e-mail de cancelamento, e a mesma compra está paga no outro pedido. Com "mercado_pago": "approved" o pagamento já está confirmado, não peça para conferir de novo, e não existe estorno a fazer. Se a VI ou a EQUIPE já disse a ela o número do pedido pago, mesmo em poucas palavras, e ela não escreveu depois, a situação é "resolvido", ainda que o pedido não tenha sido enviado. Se ninguém disse, é "equipe", e falta só explicar isso a ela. Se ela mandou comprovante de mais de um pagamento, não é resolvido.
 - Na dúvida entre resolvido e outra situação, não use resolvido.
 - "data_da_cliente": só se ela disse que precisa da peça para um dia certo (viagem, presente, evento) que ainda não passou e o pedido ainda não foi enviado. Formato AAAA-MM-DD. Senão null.
 Responda só com JSON, sem mais nada: {"situacao":"resolvido|aguardando|equipe|barbara","certeza":"alta|baixa","prova":"o fato do sistema que sustenta, com data, em até 25 palavras","falta":"o que precisa ser feito, em até 20 palavras, vazio se nada","valor":número em reais da decisão de dinheiro ou null,"data_da_cliente":"AAAA-MM-DD" ou null}`;
@@ -517,10 +518,37 @@ export function lerTriagem(texto) {
       data_da_cliente: /^\d{4}-\d{2}-\d{2}$/.test(String(j.data_da_cliente || '')) ? j.data_da_cliente : null };
   } catch (_) { return null; }
 }
+// Pix que venceu e compra refeita em seguida: o primeiro pedido é cancelado sozinho, a cliente recebe o e-mail e cobra um
+// estorno que não existe (Claudia #10244, paga no #10246, 09/12/2026). Mesmo total, até 7 dias de distância.
+export function comprasRefeitas(pedidos, outros = []) {
+  const out = [], meus = (pedidos || []).filter(p => p && p.da_cliente);
+  const todos = [...meus, ...(outros || [])];
+  for (const v of todos) {
+    if (!/^(pending|voided|expired)$/.test(v.pagamento || '')) continue;
+    const pago = todos.find(p => p !== v && p.pagamento === 'paid' && !p.cancelado_em && Number(p.total) === Number(v.total)
+      && Math.abs(Date.parse(p.criado_em) - Date.parse(v.criado_em)) <= 7 * 864e5);
+    if (pago) out.push({ venceu_sem_pagar: v.numero, pago_em_outro: pago.numero, total: pago.total, mercado_pago: (pago.mercado_pago && pago.mercado_pago.status) || null });
+  }
+  return out;
+}
+// Aprovação de estorno que já saiu no Mercado Pago depois de pedida: ficava "pendente" para sempre e segurava o caso
+// (Poliana #9230, 09/12/2026). Dois pedidos de estorno abertos no mesmo pedido não dão baixa sozinhos.
+export function aprovacoesCumpridas(d) {
+  const abertas = (d.aprovacoes || []).filter(a => a.categoria === 'estorno' && (a.status === 'pendente' || a.status === 'aprovado'));
+  return abertas.filter(a => {
+    const n = String(a.pedido || '').replace(/\D/g, '');
+    if (!n || !(Number(a.valor) > 0) || !a.criado_em || abertas.filter(x => String(x.pedido || '').replace(/\D/g, '') === n).length > 1) return false;
+    const p = (d.pedidos || []).find(x => x.da_cliente && String(x.numero).replace(/\D/g, '') === n);
+    const saiu = ((p && p.mercado_pago && p.mercado_pago.estornos) || []).filter(e => e.status === 'approved' && Date.parse(e.em) >= Date.parse(a.criado_em))
+      .reduce((s, e) => s + Number(e.valor || 0), 0);
+    return saiu >= Number(a.valor) - 0.01;
+  });
+}
 // Fatos que seguram o caso aberto mesmo que a IA diga "resolvido". Sem palavra-chave: só estado gravado no sistema.
 export function travasDoCaso(d) {
   const out = [];
-  for (const a of d.aprovacoes || []) if (a.status === 'pendente' || a.status === 'aprovado') out.push('decisão de dinheiro em aberto');
+  const cumpridas = aprovacoesCumpridas(d);
+  for (const a of d.aprovacoes || []) if ((a.status === 'pendente' || a.status === 'aprovado') && !cumpridas.includes(a)) out.push('decisão de dinheiro em aberto');
   for (const x of d.devolucoes_no_painel || []) {
     if (x.lista === 'estorno ou crédito' && x.etapa !== 'concluido' && !x.encaminhada) out.push('estorno ou crédito em aberto no painel');
     if (x.lista !== 'estorno ou crédito' && x.status !== 'resolvido') out.push('troca ou devolução em aberto no painel');

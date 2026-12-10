@@ -2557,7 +2557,7 @@ function atdShowSub(sub) {
     if (f && !f.getAttribute('src')) f.setAttribute('src', WHATS_FRAME_SRC);
   }
 }
-const WHATS_FRAME_SRC = '/whatsapp.html?embed=1&v=2026111603';
+const WHATS_FRAME_SRC = '/whatsapp.html?embed=1&v=2026121002';
 
 // ── Aviso de cliente esperando a equipe (Vi - atendimento) ──────────────────
 // Passo 1 da equipe sair da caixa do Wati (pedido da Bárbara em 21/10/2026): lá a mensagem nova só era vista
@@ -3204,7 +3204,7 @@ async function csRodar() {
 }
 
 // Botão "Casos em aberto" (Bárbara, 30/10/2026): a lista inteira do CRM da Vi, do mais antigo para o mais novo,
-// direto do servidor e sem IA. Abrir manda o caso para o chat; Fechar vale para o que acabou (dinheiro fica com a Bárbara).
+// direto do servidor e sem IA. Abrir manda o caso para o chat; Fechar vale para o que acabou (no de dinheiro o sistema confere antes).
 async function csAbrirAbertos() {
   const box = document.getElementById('cs-abertos');
   if (!box.hidden) { box.hidden = true; return; }
@@ -3232,7 +3232,8 @@ async function csAbrirAbertos() {
             ${c.wa_id ? `<button class="btn-outline" style="font-size:11px;padding:3px 10px" onclick="csAbrirConversa('${String(c.wa_id).replace(/\D/g, '')}')">Abrir conversa</button>` : ''}
             <button class="btn-outline" style="font-size:11px;padding:3px 10px" onclick="csAbrirCaso(${c.caso_id})">Abrir no assistente</button>
             ${c.responsavel !== 'Bárbara' ? `<button class="btn-outline" style="font-size:11px;padding:3px 10px;color:#b91c1c;border-color:#fca5a5" onclick="csEstornoForm(${c.caso_id})">Estorno sem reversão</button>` : ''}
-            ${c.pode_fechar ? `<button class="btn-outline" style="font-size:11px;padding:3px 10px" onclick="csFecharDaLista(${c.caso_id})">Fechar</button>` : ''}
+            ${c.pode_fechar ? `<button class="btn-outline" style="font-size:11px;padding:3px 10px" onclick="csFecharDaLista(${c.caso_id})">Fechar</button>`
+              : c.dinheiro ? `<button class="btn-outline" style="font-size:11px;padding:3px 10px" onclick="csFecharDaLista(${c.caso_id}, true, this)">Conferir e fechar</button>` : ''}
           </span>
         </div>
         <div style="margin-top:3px;color:var(--text-sec)">${csEsc(c.resumo)}</div>
@@ -3300,19 +3301,23 @@ async function csEstornoEnviar(id) {
     filaVerificar(true);
   } catch (e) { alert('falhou: ' + e.message); }
 }
-async function csFecharDaLista(id) {
-  if (!confirm('Fechar o caso ' + id + '? Só feche se não falta mais nada para essa cliente.')) return;
+async function csFecharDaLista(id, conferir, botao) {
+  if (conferir && botao) { botao.disabled = true; botao.textContent = 'Conferindo...'; }
+  const solta = () => { if (conferir && botao) { botao.disabled = false; botao.textContent = 'Conferir e fechar'; } };
+  if (!conferir && !confirm('Fechar o caso ' + id + '? Só feche se não falta mais nada para essa cliente.')) return;
   try {
     const r = await fetch('/api/casos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'executar', tipo: 'fechar_conversa', caso_id: id, texto: 'Fechado pela lista de casos em aberto do Assistente' }) });
+      body: JSON.stringify(conferir ? { acao: 'conferir_fechar', caso_id: id }
+        : { acao: 'executar', tipo: 'fechar_conversa', caso_id: id, texto: 'Fechado pela lista de casos em aberto do Assistente' }) });
     if (r.status === 401 || r.status === 403) { sessaoExpirou(); return; }
     const d = await r.json().catch(() => ({}));
+    if (!d.ok) solta();
     if (d.so_leitura) { alert('Modo só leitura: nada foi gravado.'); return; }
     if (!d.ok) { alert(d.erro || 'não deu certo'); return; }
     const linha = document.getElementById('cs-ab-' + id);
     if (linha) linha.remove();
     csRotuloAbertos(document.querySelectorAll('#cs-abertos [id^="cs-ab-"]').length);
-  } catch (e) { alert('falhou: ' + e.message); }
+  } catch (e) { solta(); alert('falhou: ' + e.message); }
 }
 
 // Fila "Aguardando Bárbara": ela aprova ou recusa; aprovado volta para a Marcelly fazer e marcar feito.

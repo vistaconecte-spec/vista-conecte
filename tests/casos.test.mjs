@@ -602,5 +602,24 @@ console.log('\nObservação do pedido no teto da Shopify (09/12/2026)');
   ok('observação curta não muda', C.notaNoPedido('a', 'b\nc'), 'a\nb\nc');
 }
 
+// Compra refeita e baixa de estorno já pago (10/12/2026, Claudia #10244 e Poliana #9230)
+{
+  const v = { numero: '#10244', da_cliente: true, pagamento: 'pending', total: '196.71', criado_em: '2026-12-03T17:04:26-03:00', cancelado_em: '2026-12-04T11:23:04-03:00' };
+  const p = { numero: '#10246', pagamento: 'paid', total: '196.71', criado_em: '2026-12-03T17:10:24-03:00', cancelado_em: null };
+  ok('acha o pedido pago da compra refeita', C.comprasRefeitas([v], [p])[0].pago_em_outro, '#10246');
+  ok('leva o status do Mercado Pago', C.comprasRefeitas([v, { ...p, da_cliente: true, mercado_pago: { status: 'approved' } }], [])[0].mercado_pago, 'approved');
+  ok('valor diferente não é a mesma compra', C.comprasRefeitas([v], [{ ...p, total: '300.00' }]), []);
+  ok('pedido pago cancelado não conta', C.comprasRefeitas([v], [{ ...p, cancelado_em: '2026-12-05' }]), []);
+  ok('pedido citado de outra cliente não conta', C.comprasRefeitas([{ ...v, da_cliente: false }], [p]), []);
+  const est = (em, valor) => [{ numero: '#9230', da_cliente: true, envio: 'fulfilled', mercado_pago: { estornos: [{ em, valor, status: 'approved' }] } }];
+  const ap = { id: 'a1', categoria: 'estorno', pedido: '9230', valor: 137.71, status: 'pendente', criado_em: '2026-12-09T10:00:00Z' };
+  ok('estorno pago depois do pedido dá baixa', C.aprovacoesCumpridas({ aprovacoes: [ap], pedidos: est('2026-12-09T14:59:02-04:00', 137.71) }).length, 1);
+  ok('e não segura mais o caso', C.travasDoCaso({ aprovacoes: [ap], pedidos: est('2026-12-09T14:59:02-04:00', 137.71) }), []);
+  ok('estorno menor não dá baixa', C.aprovacoesCumpridas({ aprovacoes: [ap], pedidos: est('2026-12-09T14:59:02-04:00', 100) }).length, 0);
+  ok('estorno antigo não dá baixa', C.aprovacoesCumpridas({ aprovacoes: [ap], pedidos: est('2026-11-09T14:59:02-04:00', 137.71) }).length, 0);
+  ok('dois estornos abertos no mesmo pedido não dão baixa', C.aprovacoesCumpridas({ aprovacoes: [ap, { ...ap, id: 'a2' }], pedidos: est('2026-12-09T14:59:02-04:00', 137.71) }).length, 0);
+  ok('crédito nunca dá baixa por estorno', C.aprovacoesCumpridas({ aprovacoes: [{ ...ap, categoria: 'outro' }], pedidos: est('2026-12-09T14:59:02-04:00', 137.71) }).length, 0);
+}
+
 console.log(`\n${total - falhas}/${total} passaram`);
 if (falhas) process.exit(1);
