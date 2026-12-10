@@ -1419,7 +1419,8 @@ function modeloLabelHtml(key) {
       const status = saved.status || '';
       const item   = { innerHTML: '' }; // acumula o HTML no mesmo formato do antigo item da lateral
       const nome      = saved.nome || def.nome;
-      const statusAt  = saved.status_at ? new Date(saved.status_at).getTime() : null;
+      const desde     = status === 'Em costura' ? cstPegouEm(saved.status_at) : saved.status_at;
+      const statusAt  = desde ? (Date.parse(desde) || null) : null;
       const horas     = statusAt ? Math.floor((Date.now() - statusAt) / 3600000) : 0;
       if (status === 'Comprando tecido') {
         const vencido = statusAt && horas >= 24;
@@ -9495,6 +9496,38 @@ function cstPorNumero(levas) {
   return Object.values(g).sort((a, b) => a.num - b.num);
 }
 
+// O RELÓGIO DA COSTURA COMEÇA QUANDO ELA PEGA AS PEÇAS (10/12/2026, pedido da Elizete). A leva
+// vira "Em costura" quando o Anselmo termina o corte, mas ela só busca no dia seguinte ou depois,
+// e os dias já corriam contra ela. Linha `costura-retirada` = { pegou: { <status_at>: <quando> } }.
+// O `status_at` NÃO muda: ele é a identidade da rodada no faturamento, e trocar o carimbo
+// criaria uma entrega falsa. Antes de CST_RETIRADA_DESDE tudo conta como já retirado.
+const CST_RETIRADA_KEY   = 'costura-retirada';
+const CST_RETIRADA_DESDE = '2026-12-08';
+// Quando ela pegou a leva com esse carimbo; '' = ainda está no Anselmo.
+function cstPegouEm(at) {
+  if (!at || crtDiaDaLeva(at) < CST_RETIRADA_DESDE) return at || '-';
+  const d = loadLocal('vc:' + CST_RETIRADA_KEY);
+  return (d && d.pegou && d.pegou[at]) || '';
+}
+// Única coisa que a costureira grava: "já peguei". Uma linha só dela, sem tocar em modelo.
+async function cstJaPeguei(num) {
+  const fichas = cstNumerarLevas(cstLevasDe('Em costura').concat(cstLevasDe('Em corte')))
+    .filter(l => l.status === 'Em costura' && l.num === num && !cstPegouEm(l.at));
+  if (!fichas.length) return;
+  const pecas = fichas.reduce((s, l) => s + l.total, 0);
+  if (!confirm(`Já pegou as ${pecas} peças da LEVA ${num} no Anselmo?\n\nOs dias na costura começam a contar agora.`)) return;
+  const nuvem = await carregarNuvem(CST_RETIRADA_KEY);
+  if (nuvem === undefined) { alert('Sem internet agora, não marcou. Tente de novo.'); return; }
+  const agora = new Date().toISOString();
+  const corte = new Date(Date.now() - 90 * 86400000).toISOString();
+  const pegou = Object.fromEntries(Object.entries((nuvem && nuvem.pegou) || {}).filter(([at]) => at > corte));
+  fichas.forEach(l => { if (!pegou[l.at]) pegou[l.at] = agora; });
+  const dados = { ...(nuvem || {}), pegou };
+  saveLocal('vc:' + CST_RETIRADA_KEY, dados);
+  await salvarNuvemREST(CST_RETIRADA_KEY, dados);
+  if (modeloAtual === '__costura__') renderCostura();
+}
+
 function renderCostura() {
   const el    = document.getElementById('costura-lista');
   const totEl = document.getElementById('costura-total');
@@ -9507,7 +9540,13 @@ function renderCostura() {
   // que tudo é prioridade não prioriza nada.
   let levas = cstLevasDe('Em costura');
   const prio = crtPrioridade();
-  levas.forEach(l => { l.p = crtPrioridadeDe(l.key, prio); });
+  levas.forEach(l => {
+    l.p = crtPrioridadeDe(l.key, prio);
+    const pegou = cstPegouEm(l.at);
+    l.noAnselmo = !pegou;
+    const t = Date.parse(pegou);
+    l.dias = isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000);
+  });
   const prioritarias = levas.filter(l => l.p.pedidos > 0)
                             .sort((a, b) => b.p.score - a.p.score)
                             .slice(0, 2);
@@ -9583,12 +9622,16 @@ function renderCostura() {
       </div>`;
   };
   const nPecas = n => `${n} peça${n === 1 ? '' : 's'}`;
-  const fichas = cstPorNumero(levas).map(g => `
+  // O que ela já pegou vem primeiro; o que ainda está no Anselmo, depois, com o botão.
+  const grupos = cstPorNumero(levas.filter(l => !l.noAnselmo))
+    .concat(cstPorNumero(levas.filter(l => l.noAnselmo)).map(g => ({ ...g, noAnselmo: true })));
+  const fichas = grupos.map(g => `
     <section class="crt-leva">
       <div class="crt-leva-hd">
         <div class="crt-leva-tit">LEVA ${g.num}</div>
-        <span class="cst-status">EM COSTURA</span>
+        <span class="cst-status${g.noAnselmo ? ' espera' : ''}">${g.noAnselmo ? 'PRA BUSCAR NO ANSELMO' : 'EM COSTURA'}</span>
         <div class="cst-leva-pc">${nPecas(g.pecas)}</div>
+        ${g.noAnselmo ? `<button class="cst-peguei" onclick="cstJaPeguei(${g.num})">Já peguei</button>` : ''}
       </div>
       <div class="crt-grid">${g.fichas.map(fichaHTML).join('')}</div>
     </section>`).join('');
@@ -16596,7 +16639,9 @@ function mdlFaixaEtapaHtml(key) {
   const at = leva3 ? saved.status3_at : leva2 ? saved.status2_at : saved.status_at;
   const def = MDL_FAIXA_ETAPA[status];
   if (!def) return '';
-  const dias = at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : null;
+  const desde = status === 'Em costura' ? cstPegouEm(at) : at;
+  const tDesde = Date.parse(desde);
+  const dias = isNaN(tDesde) ? null : Math.floor((Date.now() - tDesde) / 86400000);
   const ha = dias === null ? '' : dias <= 0 ? ' · HOJE' : ` · ${dias} ${dias === 1 ? 'DIA' : 'DIAS'}`;
   return `<div style="background:${def[0]};color:#fff;font-size:8px;font-weight:700;letter-spacing:0.03em;text-align:center;padding:2px 6px">${leva3 ? '3ª LEVA ' : leva2 ? '2ª LEVA ' : ''}${def[1]}${ha}</div>`;
 }

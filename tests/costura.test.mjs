@@ -70,6 +70,9 @@ const salvos = {
   'conj-boho': { status: 'Em costura', status_at: new Date().toISOString(), prod: { Off: [3, 3, 3, 3, 3] } },
 };
 
+// As duas fichas em costura já foram retiradas no Anselmo no dia em que saíram do corte.
+salvos['costura-retirada'] = { pegou: { [salvos['saia-midi'].status_at]: salvos['saia-midi'].status_at, [salvos.moletom.status_at]: salvos.moletom.status_at } };
+
 const cstLevasDe = criar(MODELOS, salvos, { 'conj-boho': ['saia-midi', 'calca-flare'] });
 
 console.log('\n1) O que está em costura — e só isso');
@@ -133,6 +136,7 @@ new Function(
   'comprandoTecidoConsolidado', 'renderPagamentoCostura', 'renderFaturamento',
   extrair('avisoLinhaHTML') + '\n' + extrair('avisoCardHTML') + '\n'
     + extrair('crtEntradaNoCorte') + extrair('crtDiaDaLeva') + '\n' + extrair('crtAguardaTecido') + '\n' + extrair('cstNumerarLevas') + extrair('cstSomarModelos') + extrair('cstPorNumero') + '\n'
+    + "const CST_RETIRADA_KEY = 'costura-retirada', CST_RETIRADA_DESDE = '2020-01-01';" + extrair('cstPegouEm')
     + "const CORTE_TECIDO_KEY = 'corte-tecido', CST_COMPLEMENTO = 10;" + extrair('cstLevasDe') + '\n' + extrair('renderCostura') + '; renderCostura();'
 )(MODELOS, { 'conj-boho': [] },
   k => salvos[k.replace('vc:', '')] || null,
@@ -189,6 +193,18 @@ ok('sem "Em costura" na ficha (a aba inteira é costura)', /Em costura/.test(fic
 ok('sem o nome do tecido', /Alfaiataria/.test(fichaSaia), false);
 ok('sem a palavra "entrega"', /entrega/i.test(fichaSaia), false);
 ok('mas com os dias na etapa e a data de entrega', /há 3 dias · 20\/08\/2026/.test(fichaSaia), true);
+
+console.log('\n6b) Os dias só contam depois que ela pega as peças (pedido da Elizete, 10/12/2026)');
+{
+  const pegouEm = d => new Function('loadLocal', "const CST_RETIRADA_KEY = 'costura-retirada', CST_RETIRADA_DESDE = '2026-12-08';"
+    + extrair('crtDiaDaLeva') + extrair('cstPegouEm') + '; return cstPegouEm;')(() => d);
+  const at = '2026-12-08T21:12:19.537Z';
+  ok('saiu do corte e ela não marcou: ainda está no Anselmo', pegouEm(null)(at), '');
+  ok('marcou: conta do dia em que pegou', pegouEm({ pegou: { [at]: '2026-12-10T23:00:00Z' } })(at), '2026-12-10T23:00:00Z');
+  ok('leva anterior à mudança continua contando do carimbo', pegouEm(null)('2026-12-04T21:12:15.076Z'), '2026-12-04T21:12:15.076Z');
+  ok('marcar nunca mexe no status_at (viraria entrega falsa no faturamento)',
+     /status\d?_at|salvarModelo/.test(/async function cstJaPeguei[\s\S]*?\n\}/.exec(main)[0]), false);
+}
 
 console.log('\n7) O card de aviso é UM só, servindo as duas abas de oficina');
 ok('tem "ver mais" ao lado da seta — setinha sozinha não convida a tocar',

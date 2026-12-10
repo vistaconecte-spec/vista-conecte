@@ -647,6 +647,8 @@ input[type=number].ci:focus {
 .cst-status { font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 4px 9px; border-radius: 6px; background: #fff; color: #5b21b6; white-space: nowrap; }
 .cst-levas .crt-leva-hd .cst-status { color: #0e7490; }
 .crt-leva.espera .cst-status { background: #451a03; color: #fcd34d; }
+.cst-levas .crt-leva-hd .cst-status.espera { background: #fcd34d; color: #451a03; }
+.cst-peguei { flex-basis: 100%; border: 0; border-radius: 8px; background: #fff; color: #0e7490; font: inherit; font-size: 15px; font-weight: 800; padding: 11px 14px; cursor: pointer; }
 .cst-status.corte { background: #7C3AED; color: #fff; }
 .cst-status.espera { background: #fcd34d; color: #451a03; }
 .cst-leva-pc { margin-left: auto; font-size: 14px; font-weight: 800; white-space: nowrap; }
