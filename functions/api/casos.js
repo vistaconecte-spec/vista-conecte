@@ -835,6 +835,9 @@ async function triar(env, casoId) {
   const ent = await lerDoc(env, 'hist:entregas-frenet').catch(() => null);
   const entregas = entregasDoCaso(d, (ent && ent.dados && ent.dados.itens) || {});
   const { wa_id, pode_fechar, janela_24h, conversa_fonte, ...resto } = d;
+  // Estorno já pago não pode aparecer para a IA como pendente: ela pedia para recusar e não estornar duas vezes (#9230).
+  const cumpridas = aprovacoesCumpridas(d).map(x => x.id);
+  resto.aprovacoes = (d.aprovacoes || []).map(({ id, ...x }) => cumpridas.includes(id) ? { ...x, status: 'feito, estorno confirmado no Mercado Pago' } : x);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -846,7 +849,7 @@ async function triar(env, casoId) {
   const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
   if (!lido) return { erro: 'resposta da IA sem JSON' };
   return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
-    travas: travasDoCaso(d), cumpridas: aprovacoesCumpridas(d).map(a => a.id), a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
+    travas: travasDoCaso(d), cumpridas, a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
     uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
 }
 
