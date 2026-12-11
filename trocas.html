@@ -248,7 +248,8 @@
         : '';
       var opcoesTroca = it.opcoes_troca.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.titulo) + '</option>'; }).join('');
       // Veio errada ou com defeito: a cliente pode pedir a mesma que comprou (Sabrina #10094, 09/12/2026)
-      if (it.mesma_peca) opcoesTroca += '<option value="' + esc(it.mesma_peca.id) + '">' + esc(it.mesma_peca.titulo) + ' (a mesma que comprei, veio errada ou com defeito)</option>';
+      // Primeira da lista: no fim, a Jessica #9957 não achou a cor que comprou e a troca virou caso (10/12/2026)
+      if (it.mesma_peca) opcoesTroca = '<option value="' + esc(it.mesma_peca.id) + '">' + esc(it.mesma_peca.titulo) + ' (a que eu comprei, veio errada ou com defeito)</option>' + opcoesTroca;
       var semTroca = !opcoesTroca;
       return '<div class="peca" id="p' + i + '">' + topo +
         '<label class="marcar"><input type="checkbox" data-i="' + i + '" class="js-marcar"> Quero trocar ou devolver esta peça</label>' +
