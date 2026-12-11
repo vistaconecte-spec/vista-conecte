@@ -22,13 +22,15 @@
  * de um crédito JÁ lançado (o card que ficou no "copiar msg"). Não lança nada.
  */
 import { codigoVale, validarValor, mensagemVale, inputDesconto, dataVale } from '../_vale.js';
-import { tagCredito, validadeCredito, mensagemCredito, nomeCadastro, TEMPLATE_CREDITO, camposModeloCredito } from '../_credito.js';
+import { tagCredito, validadeCredito, mensagemCredito, nomeCadastro, TEMPLATE_CREDITO, camposModeloCredito, estornoDaPeca, erroJaEstornada } from '../_credito.js';
 import { variantesWa, dentroDaJanela } from './troca-aviso.js';
 import { enviarTextoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 
 const SB_URL = 'https://hckzsblwyabmhzbjdjgx.supabase.co';
 const Q_PEDIDO_CREDITO = `query($q: String!) {
-  orders(first: 1, query: $q) { nodes { id name email phone tags customer { id } shippingAddress { name phone } currentTotalPriceSet { shopMoney { amount } } } }
+  orders(first: 1, query: $q) { nodes { id name email phone tags customer { id } shippingAddress { name phone } currentTotalPriceSet { shopMoney { amount } }
+    lineItems(first: 50) { nodes { title variantTitle quantity } }
+    refunds(first: 20) { createdAt totalRefundedSet { shopMoney { amount } } refundLineItems(first: 20) { nodes { quantity lineItem { title variantTitle } } } } } }
 }`;
 const Q_CLIENTE = `query($q: String!) { customers(first: 1, query: $q) { nodes { id email } } }`;
 const M_CLIENTE = `mutation($input: CustomerInput!) { customerCreate(input: $input) { customer { id } userErrors { field message } } }`;
@@ -108,6 +110,10 @@ async function lancarCredito(env, gql, b, numero) {
     const itens = Array.isArray(b.itens) && b.itens.length ? b.itens : [{ item_id: b.item_id, valor: b.valor, pecas: b.pecas }];
     const faltam = itens.filter(i => i && i.item_id && !(o.tags || []).includes(tagCredito(i.item_id)));
     if (!faltam.length) return json({ ok: true, ja_existia: true, erro_aviso: 'O crédito desta peça já foi lançado antes.' });
+    for (const i of faltam) {
+      const e = estornoDaPeca(i.pecas, o.lineItems?.nodes, o.refunds);
+      if (e) return json({ erro: erroJaEstornada(e) }, 409);
+    }
     const soma = faltam.reduce((s, i) => s + (Number(i.valor) || 0), 0);
     const v = validarValor(soma, o.currentTotalPriceSet?.shopMoney?.amount);
     if (v.erro) return json({ erro: v.erro }, 422);

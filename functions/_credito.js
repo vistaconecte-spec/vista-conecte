@@ -50,3 +50,28 @@ export function nomeCadastro(nome) {
   const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
   return { firstName: partes[0] || '', lastName: partes.slice(1).join(' ') };
 }
+
+// Peças que o pedido já estornou por inteiro (11/12/2026, Evelin #9265): o estorno de R$ 498,35 foi
+// registrado na Shopify em 27/11 e em 11/12 o painel ainda lançou R$ 154,25 de crédito pela calça,
+// que estava nesse estorno. Peça paga de volta em dinheiro não pode virar crédito também.
+// pecas é o texto do card ("1× Calça Pantalona (Preto / M) — pedido #9265"); estorno de R$ 0 não conta.
+const normal = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+export function estornoDaPeca(pecas, linhas, estornos) {
+  const texto = normal(pecas);
+  if (!texto) return null;
+  const doTexto = l => l && texto.includes(normal(l.variantTitle ? `${l.title} (${l.variantTitle})` : l.title));
+  const vendidas = (linhas || []).filter(doTexto).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+  if (!vendidas) return null;
+  let devolvidas = 0, ultimo = null;
+  for (const e of estornos || []) {
+    const valor = Number(e.totalRefundedSet?.shopMoney?.amount) || 0;
+    if (!(valor > 0)) continue;
+    const q = (e.refundLineItems?.nodes || []).filter(r => doTexto(r.lineItem)).reduce((s, r) => s + (Number(r.quantity) || 0), 0);
+    if (q) { devolvidas += q; ultimo = { valor, em: e.createdAt }; }
+  }
+  return devolvidas >= vendidas ? ultimo : null;
+}
+export function erroJaEstornada({ valor, em }) {
+  const data = new Date(em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return `esta peça já está no estorno de ${reais(valor)} registrado na Shopify em ${data}. Lançar crédito pagaria a cliente duas vezes. Se o dinheiro ainda não caiu para ela, o que falta é o estorno no Mercado Pago, não o crédito.`;
+}

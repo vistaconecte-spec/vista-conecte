@@ -110,6 +110,15 @@ console.log('\n6) Crédito na loja como saldo (22/10/2026)');
     { saldo: 30, creditado: 151.2, usado: 121.2, expirado: 0, ultimo_uso: '2026-11-05' });
   ok('campos do modelo do crédito (11/11)', C.camposModeloCredito({ nome: 'Bianca Miranda', pedido: '#9065', valor: 151.2, ate: '2027-02-09T17:06:07Z' }), ['Bianca', '#9065', '151,20', '09/02/2027']);
 
+  // 11/12/2026: Evelin #9265, crédito da calça lançado depois do estorno que já a incluía
+  const linhas = [{ title: 'Calça Pantalona', variantTitle: 'Preto / M', quantity: 1 }, { title: 'Vestido Amplo', variantTitle: 'Preto / M', quantity: 2 }];
+  const est = (valor, ...ls) => ({ createdAt: '2026-11-27T17:10:37Z', totalRefundedSet: { shopMoney: { amount: valor } }, refundLineItems: { nodes: ls.map(([title, variantTitle, quantity]) => ({ quantity, lineItem: { title, variantTitle } })) } });
+  const calca = '1× Calça Pantalona (Preto / M) — pedido #9265';
+  ok('peça já estornada é barrada', C.estornoDaPeca(calca, linhas, [est('498.35', ['Calça Pantalona', 'Preto / M', 1])]), { valor: 498.35, em: '2026-11-27T17:10:37Z' });
+  ok('estorno de outra peça, de R$ 0 ou nenhum não barra', [C.estornoDaPeca(calca, linhas, [est('172.50', ['Vestido Amplo', 'Preto / M', 1])]), C.estornoDaPeca(calca, linhas, [est('0.0', ['Calça Pantalona', 'Preto / M', 1])]), C.estornoDaPeca(calca, linhas, []), C.estornoDaPeca(undefined, linhas, undefined)], [null, null, null, null]);
+  ok('comprou duas e só uma foi estornada: a outra pode virar crédito', C.estornoDaPeca('1× Vestido Amplo (Preto / M) — pedido #9265', linhas, [est('172.50', ['Vestido Amplo', 'Preto / M', 1])]), null);
+  ok('o aviso diz valor e data do estorno', [/R\$ 498,35/, /27\/11\/2026/, /duas vezes/].map(r => r.test(C.erroJaEstornada({ valor: 498.35, em: '2026-11-27T17:10:37Z' }))), [true, true, true]);
+
   const chamadas = [];
   let tags = [], cliente = null;
   globalThis.fetch = async (url, opts = {}) => {
