@@ -2092,6 +2092,7 @@ async function trcConferirShopify() {
 }
 async function trcAtualizar() {
   trcRender(); retRender();
+  estMarcadosConferir(); // em paralelo: não segura o quadro
   const st = document.getElementById('trc-sync');
   if (st) st.textContent = 'buscando pedidos novos...';
   try { await retSincronizarShopify(); } catch (e) {}
@@ -2101,6 +2102,56 @@ async function trcAtualizar() {
   try { await trcAutoPedidos(); } catch (e) { console.warn('[trocas] pedido de troca automático falhou', e); }
   trcRender(); devRender(); cancRender();
   if (st) st.textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+// ── Estorno marcado na Shopify que não saiu no Mercado Pago (11/12/2026, Evelin #9265) ─────────────
+// Pedido pago por link do MP: estornar na Shopify só anota, o dinheiro fica na conta da loja. O aviso
+// mora no topo da aba TROCAS, nas três seções. Leitura que falha aparece escrita: silêncio não pode
+// parecer "está tudo devolvido". Ninguém devolve dinheiro por aqui, é ela na página do Mercado Pago.
+let _estMarcados = null, _estMarcadosEm = 0;
+async function estMarcadosConferir(forcar) {
+  if (!forcar && _estMarcados && !_estMarcados.erro && Date.now() - _estMarcadosEm < 5 * 60000) return estMarcadosRender();
+  try {
+    const r = await fetch('/api/estornos-marcados');
+    const j = await r.json();
+    _estMarcados = r.ok && !j.erro ? j : { erro: j.erro || 'HTTP ' + r.status };
+  } catch (e) { _estMarcados = { erro: e.message }; }
+  _estMarcadosEm = Date.now();
+  estMarcadosRender();
+}
+function estMarcadosHtml(d) {
+  if (!d) return '';
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const reais = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const caixa = (cor, html) => `<div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid ${cor}">${html}</div>`;
+  const semLer = d.erro ? 'Não consegui conferir os estornos no Mercado Pago agora.' : (d.erros || []).length ? `Não consegui conferir o estorno de ${d.erros.map(e => esc(e.pedido)).join(', ')} no Mercado Pago.` : '';
+  const lista = d.pendencias || [];
+  const linhas = lista.map(p => {
+    const dia = p.marcado_em ? new Date(p.marcado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+    const texto = p.tipo === 'sem_pagamento'
+      ? `${reais(p.marcado)} marcados como estornados em ${dia}, e não achei esse pagamento no Mercado Pago. Confira se o dinheiro voltou para ela.`
+      : `faltam <b>${reais(p.falta)}</b>. Marcado na Shopify em ${dia}${p.devolvido > 0 ? `, e só voltaram ${reais(p.devolvido)}` : ', e nada voltou no Mercado Pago'}.`;
+    return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px">
+      <div style="flex:1;min-width:220px"><b>${esc(p.cliente) || 'Cliente'}</b> ${esc(p.pedido)} · ${texto}</div>
+      ${p.pagamento ? `<a class="trc-btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.mercadopago.com.br/activities?q=${encodeURIComponent(p.pagamento)}">abrir no Mercado Pago</a>` : ''}
+      <button class="trc-btn trc-btn-sec" onclick="estMarcadosConferido('${esc(p.pedido).replace(/[^#\w-]/g, '')}')">já devolvi por fora</button>
+    </div>`;
+  }).join('');
+  return (lista.length ? caixa('#dc2626', `<div style="font-weight:700;font-size:14px;color:#b91c1c"><i class="ti ti-alert-triangle"></i> ${lista.length > 1 ? lista.length + ' estornos marcados' : 'Estorno marcado'} na Shopify sem o dinheiro ter voltado</div>${linhas}`) : '')
+    + (semLer ? caixa('#c99a3c', `<span style="font-size:12px;color:var(--text-sec)">${semLer} <a href="#" onclick="estMarcadosConferir(true);return false">tentar de novo</a></span>`) : '');
+}
+function estMarcadosRender() {
+  const el = document.getElementById('trc-estornos-marcados');
+  if (el) el.innerHTML = estMarcadosHtml(_estMarcados);
+}
+async function estMarcadosConferido(pedido) {
+  if (!confirm(`O dinheiro do ${pedido} já voltou para a cliente por outro caminho (Pix de outro banco, por exemplo)?\n\nO aviso deste pedido não aparece mais.`)) return;
+  try {
+    const r = await fetch('/api/estornos-marcados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'conferido', pedido }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.erro || 'HTTP ' + r.status);
+    if (_estMarcados && _estMarcados.pendencias) _estMarcados.pendencias = _estMarcados.pendencias.filter(p => p.pedido !== pedido);
+    estMarcadosRender();
+  } catch (e) { alert('Não consegui marcar: ' + e.message); }
 }
 // ── Quadro da Devolução (20/10/2026, pedido da Bárbara) ──────────────────────────
 // Crédito na loja e dinheiro de volta, no mesmo molde do quadro da Troca: a etapa sai dos dados
