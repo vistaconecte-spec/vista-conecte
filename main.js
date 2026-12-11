@@ -11926,7 +11926,7 @@ function etqRenderLista(pend, resultado) {
     const d = _etqDados[p.numero];
     if (!d) return `<tr><td></td><td style="padding:6px 4px;font-weight:700">${esc(p.numero)}</td><td colspan="5" style="padding:6px 4px;color:var(--text-ter)">não achei na Shopify</td></tr>`;
     const falta = [!d.cpf && 'CPF', !d.cep && 'CEP', !d.nome && 'nome'].filter(Boolean);
-    const ok = d.pago && !d.enviado && !falta.length;
+    const ok = d.pago && !d.enviado && !falta.length && !d.endereco_pendente;
     const sacoSel = Object.keys(ETQ_SACOS).map(k => `<option value="${k}"${k === d.saco ? ' selected' : ''}>${k}</option>`).join('');
     const servSel = etqServicos(resultado).map(k => `<option value="${k}">${ETQ_SERVICOS[k]}</option>`).join('');
     return `<tr data-numero="${esc(d.numero)}">
@@ -11937,7 +11937,7 @@ function etqRenderLista(pend, resultado) {
       <td style="padding:6px 4px"><select class="etq-saco" style="font-size:12px;padding:3px">${sacoSel}</select></td>
       <td style="padding:6px 4px"><select class="etq-servico" style="font-size:12px;padding:3px" title="${esc(etqExplicaAuto(d, resultado))}">${servSel}</select>
         <div style="font-size:10px;color:var(--text-ter);max-width:170px">${esc(etqExplicaAuto(d, resultado))}</div></td>
-      <td style="padding:6px 4px;font-size:10px;color:#b91c1c">${!d.pago ? 'não pago' : d.enviado ? 'já enviado' : falta.length ? 'falta ' + falta.join(', ') : ''}</td>
+      <td style="padding:6px 4px;font-size:10px;color:#b91c1c">${!d.pago ? 'não pago' : d.enviado ? 'já enviado' : d.endereco_pendente ? `esperando endereço<br><button type="button" onclick="etqEnderecoOk('${esc(d.numero)}', this)" style="font-size:10px;margin-top:3px">endereço conferido</button>` : falta.length ? 'falta ' + falta.join(', ') : ''}</td>
     </tr>`;
   }).join('');
   el.innerHTML = pend.length ? `<table style="width:100%;font-size:12px;min-width:640px"><thead><tr style="color:var(--text-ter);font-size:10px;text-transform:uppercase">
@@ -11953,6 +11953,19 @@ function etqRenderLista(pend, resultado) {
     el.querySelectorAll('.etq-marca:not(:disabled)').forEach(c => { c.checked = todos.checked; });
     etqContar();
   });
+}
+// A cliente avisou que o endereço está errado (11/12/2026): a etiqueta espera. Trocou o endereço na Shopify, libera
+// sozinho; se ela confirmou o mesmo endereço, é este botão.
+async function etqEnderecoOk(numero, btn) {
+  const d = _etqDados[numero]; if (!d) return;
+  if (!confirm(`A cliente confirmou este endereço para o ${numero}?\n\n${d.rua}, ${d.numero_end} ${d.complemento || ''}\n${d.bairro} - ${d.cidade}/${d.uf}\nCEP ${d.cep}`)) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/etiquetas-dados', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'endereco_ok', numero }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.erro || 'HTTP ' + r.status);
+    etqAbrir();
+  } catch (e) { btn.disabled = false; alert('Não consegui liberar: ' + e.message); }
 }
 function etqContar() {
   const n = document.querySelectorAll('#etq-lista .etq-marca:checked').length;

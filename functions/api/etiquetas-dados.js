@@ -28,6 +28,19 @@ const WJ = '⁠';
 
 const num = v => Math.round((parseFloat(v) || 0) * 100) / 100;
 
+// Endereço a corrigir segura a etiqueta (11/12/2026, Hellen #10059). A Vi põe a tag com a assinatura do endereço
+// que estava no pedido; se o endereço mudou na loja, a assinatura não bate mais e o pedido está livre.
+// MESMA função em vista-wati-ia/worker.js: mudou aqui, mude lá.
+export const TAG_ENDERECO = 'endereco-pendente-';
+export function assinaturaEndereco(a) {
+  const t = [a && a.address1, a && a.address2, a && a.city, a && a.zip].map((x) => String(x || "")).join(" ")
+    .normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+  let h = 7;
+  for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+export const enderecoPendente = (tags, endereco) => (tags || []).includes(TAG_ENDERECO + assinaturaEndereco(endereco));
+
 /** Separa rua, número, complemento e bairro do endereço do checkout brasileiro da Shopify. */
 export function separarEndereco(address1, address2) {
   const a1 = String(address1 || '').trim(), a2 = String(address2 || '').trim();
@@ -168,6 +181,7 @@ export function normalizar(o) {
     enviado: o.displayFulfillmentStatus === 'FULFILLED',
     // Pedido de troca esperando a peça antiga (19/10/2026): o robô não monta etiqueta dele
     travado_troca: (o.tags || []).includes('troca-aguardando'),
+    endereco_pendente: enderecoPendente(o.tags, o.shippingAddress),
     // Pedido de troca (20/10/2026): a etiqueta do pedido original, de poucos dias antes, não pode
     // contar como "etiqueta repetida" para a mesma cliente (Manuela #9384 foi barrada pela do #9120)
     troca: (o.tags || []).includes('troca'),
@@ -214,6 +228,31 @@ async function cpfDaNota(env, numero) {
 
 export function lerNumeros(param) {
   return [...new Set(String(param || '').split(/[,\s]+/).map(s => s.replace(/\D/g, '')).filter(Boolean))].slice(0, 50);
+}
+
+// Botão "endereço conferido" da janela de etiquetas: a cliente confirmou o endereço que já estava no pedido
+export async function onRequestPost({ env, request }) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  const b = await request.json().catch(() => ({}));
+  const n = lerNumeros(b.numero)[0];
+  if (b.acao !== 'endereco_ok' || !n) return json({ erro: 'ação inválida' }, 400);
+  const gql = async (query, variables) => {
+    const r = await fetch(`https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/${API_VERSION}/graphql.json`, {
+      method: 'POST', headers: { 'X-Shopify-Access-Token': env.SHOPIFY_ADMIN_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+    const j = await r.json();
+    if (!r.ok || j.errors) throw new Error('Shopify: ' + JSON.stringify(j.errors || r.status).slice(0, 200));
+    return j.data;
+  };
+  try {
+    const o = (await gql('query($q: String!) { orders(first: 5, query: $q) { nodes { id name tags } } }', { q: `name:#${n}` })).orders.nodes.find(x => x.name === '#' + n);
+    if (!o) return json({ erro: 'pedido não encontrado' }, 404);
+    const tags = o.tags.filter(t => t.startsWith(TAG_ENDERECO));
+    if (tags.length) {
+      const d = await gql('mutation($id: ID!, $t: [String!]!) { tagsRemove(id: $id, tags: $t) { userErrors { message } } }', { id: o.id, t: tags });
+      if (d.tagsRemove.userErrors.length) return json({ erro: d.tagsRemove.userErrors[0].message }, 502);
+    }
+    return json({ ok: true, liberado: tags.length > 0 });
+  } catch (e) { return json({ erro: e.message }, 502); }
 }
 
 export async function onRequestGet(context) {

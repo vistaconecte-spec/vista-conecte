@@ -17,6 +17,7 @@
  * Sem confirmar:true só diz o que faria. Nome e cidade da etiqueta têm que bater com o endereço
  * de entrega do pedido: é a segunda trava contra código no pedido errado.
  */
+import { enderecoPendente } from './etiquetas-dados.js';
 const API_VERSION = '2024-04';
 const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
@@ -41,6 +42,7 @@ export function avaliar(o, et) {
   if (o.cancelledAt) return { acao: 'pular', motivo: 'pedido cancelado' };
   if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus)) return { acao: 'pular', motivo: 'pagamento ' + o.displayFinancialStatus };
   if ((o.tags || []).includes('troca-aguardando')) return { acao: 'pular', motivo: 'troca esperando a peça antiga' };
+  if (enderecoPendente(o.tags, o.shippingAddress)) return { acao: 'pular', motivo: 'endereço a corrigir: a cliente avisou que está errado' };
   if (o.displayFulfillmentStatus === 'FULFILLED') return { acao: 'pular', motivo: 'já processado com outro código (' + (jaTem.join(', ') || 'sem código') + ')' };
   const a = o.shippingAddress || {};
   const nomeEntrega = a.name || [a.firstName, a.lastName].filter(Boolean).join(' ');
@@ -60,7 +62,7 @@ export function avaliar(o, et) {
 const QUERY = `query($q: String) {
   orders(first: 5, query: $q) { edges { node {
     id name cancelledAt displayFinancialStatus displayFulfillmentStatus tags
-    shippingAddress { name firstName lastName city }
+    shippingAddress { name firstName lastName address1 address2 city zip }
     fulfillments { status trackingInfo { number } }
     fulfillmentOrders(first: 10) { edges { node { id status lineItems(first: 50) { edges { node { remainingQuantity } } } } } }
   } } }

@@ -110,6 +110,20 @@ console.log('\n4) Janela no painel');
   ok('oficina e modelagem não alcançam /api/etiquetas-dados (fora das allowlists)', !/etiquetas-dados/.test(mw), true);
 }
 
+// 11/12/2026, Hellen #10059: avisou que o endereço estava errado e a etiqueta saiu com o antigo.
+console.log('Endereço a corrigir segura a etiqueta');
+{
+  const end = { address1: 'Rua 1012, 791', address2: 'Parque Atheneu', city: 'Goiânia', zip: '74820-250' };
+  const tag = api.TAG_ENDERECO + api.assinaturaEndereco(end);
+  ok('tag cabe no limite de 40 letras da Shopify', tag.length <= 40, true);
+  ok('com a tag, o pedido espera', api.enderecoPendente(['x', tag], end), true);
+  ok('endereço trocado na loja libera sozinho', api.enderecoPendente([tag], { ...end, address1: 'Rua 06, lote 09', zip: '74890-170' }), false);
+  ok('mudar só o número também libera', api.enderecoPendente([tag], { ...end, address1: 'Rua 1012, 792' }), false);
+  ok('sem tag, livre', api.enderecoPendente([], end), false);
+  ok('a leitura do pedido leva o aviso', api.normalizar({ name: '#1', tags: [tag], shippingAddress: end, lineItems: { edges: [] } }).endereco_pendente, true);
+  ok('a janela não deixa marcar', main.includes('!falta.length && !d.endereco_pendente'), true);
+}
+
 // 22/10/2026: a Ju embala sem ver o sistema, então cada pedido sai numa folha junto da etiqueta.
 // Conjunto tem que sair aberto nas peças (ela pega peça por peça na arara) e o total tem que
 // contar peça solta, senão ela fecha o pacote com uma a menos.
