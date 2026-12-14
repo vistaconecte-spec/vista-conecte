@@ -100,6 +100,7 @@ console.log('\n4) Janela no painel');
   ok('Mandaê só aparece quando o robô diz que está ligada', [ctx.etqServicos({}), ctx.etqServicos(null), ctx.etqServicos({ mandae_modo: 'desligado' }), ctx.etqServicos({ mandae_modo: 'teste' })].map(l => l.includes('MDE_ECO')), [false, false, false, true]);
   ok('explica o automático com a Mandaê concorrendo', ctx.etqExplicaAuto({ regra: 'mais_barato', cobrado: 0 }, { mandae_modo: 'ligado' }), 'mais barato entre Loggi, PAC e Mandaê (frete grátis)');
   ok('Mandaê escolhida no site vira o serviço da cliente', ['Mandaê Econômico', 'Mandae Rápido'].map(api.servicoCliente), ['MDE_ECO', 'MDE_RAP']);
+  ok('Mandaê pelo código do frete (título só "econômico"/"rápido")', [api.servicoCliente('econômico', 'MDE_ECO_WS'), api.servicoCliente('Rápido, prazo conta após o envio', 'MDE_RAP_WS'), api.servicoCliente('Loggi Express', 'LOG_VIP_WS'), api.regraDoPedido(16.57, 'econômico', 'MDE_ECO_WS'), api.regraDoPedido(0, 'rápido', 'MDE_RAP_WS')], ['MDE_ECO', 'MDE_RAP', 'LOG_DRPOFF', 'cliente', 'mais_barato']);
   ok('o botão está no card PRONTOS PARA ENVIO', /onclick="etqAbrir\(\)"/.test(html) && /id="modal-etiquetas"/.test(html), true);
   ok('a lista parte dos prontos do painel', /window\._prontosEnvio = prontos;/.test(main), true);
   ok('a fila no Supabase leva só número, saco e serviço (sem CPF/endereço)', /\.map\(tr => \(\{ numero: tr\.dataset\.numero, saco: tr\.querySelector\('\.etq-saco'\)\.value, servico: tr\.querySelector\('\.etq-servico'\)\.value \}\)\)/.test(main)

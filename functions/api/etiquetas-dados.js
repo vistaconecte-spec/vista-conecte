@@ -104,18 +104,22 @@ export function pesoEtiquetaKg(pesoG) {
  *    Correios ("sempre o mais barato"); Sedex nunca entra sozinho.
  * Devolve o código Frenet do serviço da cliente e se a regra é "mais barato".
  */
-export function servicoCliente(titulo) {
+export function servicoCliente(titulo, codigo) {
   const t = String(titulo || '').toLowerCase();
+  // 14/12/2026: no checkout a Mandaê aparece só como "econômico" / "rápido"; quem diz que é ela é o código (MDE_ECO_WS / MDE_RAP_WS)
+  const cod = String(codigo || '').toUpperCase();
+  if (cod.startsWith('MDE_RAP')) return 'MDE_RAP';
+  if (cod.startsWith('MDE_ECO')) return 'MDE_ECO';
   if (/manda[eê]/.test(t)) return /r[aá]pido/.test(t) ? 'MDE_RAP' : 'MDE_ECO'; // 09/12/2026: o robô gera na API da Mandaê
   if (/loggi/.test(t)) return 'LOG_DRPOFF';
   if (/sedex/.test(t)) return '03220';
   if (/pac/.test(t)) return '03298';
   return null;
 }
-export function regraDoPedido(cobrado, titulo) {
+export function regraDoPedido(cobrado, titulo, codigo) {
   const c = num(cobrado);
   if (c === 0 || Math.abs(c - 24.9) < 0.01) return 'mais_barato';
-  return servicoCliente(titulo) ? 'cliente' : 'mais_barato';
+  return servicoCliente(titulo, codigo) ? 'cliente' : 'mais_barato';
 }
 
 export const sedexForcado = o => (o.tags || []).some(t => String(t).toLowerCase() === 'enviar-sedex');
@@ -161,14 +165,14 @@ export function normalizar(o) {
     metodo: sl.title || null,
     // Tag enviar-sedex (08/12/2026, Rodrigo #9884): a Bárbara decidiu Sedex pra cliente com data. O robô no
     // "Automático" compra Sedex sem ninguém lembrar de trocar o serviço na hora de gerar a etiqueta.
-    servico_cliente: sedexForcado(o) ? '03220' : servicoCliente(sl.title),
+    servico_cliente: sedexForcado(o) ? '03220' : servicoCliente(sl.title, sl.code),
     cobrado,
     valor: num(o.currentTotalPriceSet && o.currentTotalPriceSet.shopMoney && o.currentTotalPriceSet.shopMoney.amount),
     peso_g: peso,
     peso_kg: pesoEtiquetaKg(peso),
     pecas: pecasAEnviar,
     saco: sacoDoPedido(peso, pecasAEnviar),
-    regra: sedexForcado(o) ? 'cliente' : regraDoPedido(cobrado, sl.title),
+    regra: sedexForcado(o) ? 'cliente' : regraDoPedido(cobrado, sl.title, sl.code),
     pago: ['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus) && !o.cancelledAt,
     itens: aEnviar
       .map(n => ({
@@ -206,7 +210,7 @@ const QUERY = `query($q: String) {
       customer { orders(first: 6, sortKey: CREATED_AT, reverse: true) { edges { node { fulfillments(first: 3) { trackingInfo(first: 2) { number } } } } } }
       totalWeight currentSubtotalLineItemsQuantity
       currentTotalPriceSet { shopMoney { amount } }
-      shippingLine { title discountedPriceSet { shopMoney { amount } } }
+      shippingLine { title code discountedPriceSet { shopMoney { amount } } }
       shippingAddress { name firstName lastName address1 address2 city provinceCode zip phone }
       localizationExtensions(first: 5) { edges { node { key purpose value } } }
       lineItems(first: 30) { edges { node { name quantity currentQuantity unfulfilledQuantity variant { inventoryItem { measurement { weight { value unit } } } } discountedUnitPriceAfterAllDiscountsSet { shopMoney { amount } } originalUnitPriceSet { shopMoney { amount } } } } }
