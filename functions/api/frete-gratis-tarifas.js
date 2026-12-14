@@ -99,7 +99,7 @@ export async function tarifas(rate, { token, agora = Date.now(), cotarFn = cotar
     return [];
   }
   if (!barata) return [];
-  const prazo = barata.prazo_dias ? `, ${barata.prazo_dias} dias úteis` : '';
+  const prazo = barata.prazo_dias ? `, ${barata.prazo_dias} dias úteis após o despacho` : '';
   if (promo && !noSulSudeste(destino.postal_code) && total < REGRA.tetoBrasil && barata.cliente_paga < REGRA.freteMaximo) {
     return gratis(`Black Friday: levando 2 peças${prazo}`);
   }

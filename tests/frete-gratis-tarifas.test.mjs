@@ -65,7 +65,7 @@ ok(await teto(rate('74280-150', [item(17500)]), { cotarFn: cota(80) }), 'R$ 80 a
 ok(!await teto(rate('74280-150', [item(17500)]), { cotarFn: cota(93.7) }), 'R$ 94 (fora de rota) não entra');
 ok(!await teto(rate('40000-000', [item(17500)]), { cotarFn: cota(245.19) }), 'Loggi fora de rota de R$ 245 não entra (nem é região do teto)');
 ok(!await teto(rate('74280-150', [item(17500)]), { cotarFn: async () => { throw new Error('caiu'); } }), 'Frenet fora do ar: só as linhas dela');
-ok((await teto(rate('74280-150', [item(17500)]), { cotarFn: cota(54) })).description.includes('6 dias úteis'), 'teto mostra o prazo');
+ok((await teto(rate('74280-150', [item(17500)]), { cotarFn: cota(54) })).description.includes('6 dias úteis após o despacho'), 'teto mostra o prazo');
 ok(await teto(rate('74280-150', [item(17500)]), { cotarFn: cota(54), agora: REGRA.fim + 86400000 }), 'teto continua depois de 30/11');
 ok(REGRA.gratisLigado === true, 'frete grátis religado depois do teste B (10/11)');
 console.log(`frete-gratis-tarifas: ${n} asserções ok`);
