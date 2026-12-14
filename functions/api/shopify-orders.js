@@ -763,6 +763,9 @@ export async function onRequest(context) {
           aguarda_troca: String(order.tags || '').split(',').map(t => t.trim()).includes('troca-aguardando'),
           // pedido de troca (16/11/2026): a cliente espera desde a compra original, então fura a fila do estoque
           troca: String(order.tags || '').split(',').map(t => t.trim()).includes('troca'),
+          // fim da fila (14/12/2026, Bárbara, #10286): troca que espera a peça antiga e soltou a peça separada para outra
+          // cliente. Continua na produção, mas só pega peça depois de todos os outros pedidos.
+          fim_da_fila: String(order.tags || '').split(',').map(t => t.trim()).includes('fim-da-fila'),
         });
       }
     }

@@ -47,5 +47,10 @@ const com = ordenar(lista, ['10208']);
 ok('urgente passa na frente do atrasado e do mais antigo', JSON.stringify(com) === JSON.stringify(['#10300', '#10208', '#9500', '#9800']));
 ok('a troca continua em primeiro', com[0] === '#10300');
 
+// 14/12/2026 (#10286): troca esperando a peça antiga soltou o Macacão para a próxima cliente: vai para o fim da fila
+const fim = ordenar([...lista, ped('#10286', '2026-12-04T10:00:00Z', { troca: true, fim_da_fila: true })], ['10208']);
+ok('fim-da-fila fica atrás de todos, mesmo sendo troca e mais antigo', fim[fim.length - 1] === '#10286');
+ok('fim-da-fila não muda a ordem dos outros', JSON.stringify(fim.slice(0, -1)) === JSON.stringify(com));
+
 console.log(`\n${total - falhas}/${total} ok`);
 if (falhas) process.exit(1);

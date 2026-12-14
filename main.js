@@ -12707,7 +12707,9 @@ function renderProntosParaEnvio() {
   //      a peça chega. Antes o URGENTE só pintava o selo e a peça ia pra quem comprou antes.
   //      Fica abaixo só da troca. Nada de avisar a cliente: a peça sai e o rastreio vai sozinho.
   const urgPrio = sacUrgentes();
-  const prioridade = p => (p.troca ? 16 : 0) + (urgenteDoPedido(urgPrio, p.numero) ? 12 : 0) + atraso(p) + (p.parcial ? 2 : 0) + (totPecas(p) >= GRANDE_MIN ? 1 : 0);
+  //   ÚLTIMO (14/12/2026, Bárbara, #10286): tag fim-da-fila na Shopify = pedido que soltou a peça para outra
+  //      cliente (troca esperando a peça antiga). Fica na produção, mas só pega peça depois de todos.
+  const prioridade = p => (p.troca ? 16 : 0) + (urgenteDoPedido(urgPrio, p.numero) ? 12 : 0) + atraso(p) + (p.parcial ? 2 : 0) + (totPecas(p) >= GRANDE_MIN ? 1 : 0) - (p.fim_da_fila ? 1000 : 0);
   const detalhados = (window._shopifyDetalhados || [])
     .filter(p => STATUS_PAGO.has(p.financial_status))
     .sort((a, b) => (prioridade(b) - prioridade(a)) || (new Date(a.data || 0) - new Date(b.data || 0)));
