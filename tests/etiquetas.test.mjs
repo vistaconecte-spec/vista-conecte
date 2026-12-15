@@ -171,5 +171,14 @@ ok('etiqueta da Frenet no papel ocupa a área imprimível (100vh), não 150 mm f
   /@media print\{\.etq img\{width:100%;height:calc\(100vh - 1px\);max-height:150mm\}\}/.test(main), true);
 ok('/api/etiqueta-pdf só por login ou token: não está liberado para oficina/modelagem', /etiqueta-pdf/.test(mw), false);
 
+// 15/12/2026: imprimir só Mandaê ou só Frenet, e o que já foi impresso vem desmarcado
+{
+  const i = main.indexOf('function copiaTransportadora'), f = main.indexOf('function copiaImpressosLer');
+  const ctx = new Function(main.slice(i, f) + '\nreturn { copiaTransportadora };')();
+  ok('transportadora pelo feitos do robô', [ctx.copiaTransportadora({ '#1': { mandae: 'VSCNT00000101' }, '#2': { frenet_id: 5 } }, '#1'), ctx.copiaTransportadora({ '#2': { frenet_id: 5 } }, '#2'), ctx.copiaTransportadora({}, '#3')], ['mandae', 'frenet', '']);
+  ok('janela de impressão tem "só Mandaê" e "só Frenet"', [/id="copia-so-mandae"/.test(main), /id="copia-so-frenet"/.test(main), /c\.dataset\.transp === 'frenet'/.test(main)], [true, true, true]);
+  ok('impresso fica anotado e volta desmarcado', [/copiaImpressosMarcar\(\[\.\.\.p, \.\.\.r\]\)/.test(main), /!impressos\[n\] && \(comEtiqueta/.test(main)], [true, true]);
+}
+
 console.log(`\n${total - falhas}/${total} ok${falhas ? `, ${falhas} falha(s)` : ''}`);
 process.exit(falhas ? 1 : 0);

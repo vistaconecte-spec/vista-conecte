@@ -12120,29 +12120,59 @@ function copiaImprimirLote() {
 // pedido dela: os avisos de OK/Cancelar não deixavam escolher). Vêm marcados os prontos com etiqueta do
 // robô (ou todos, se nenhum tem) e os processados nas últimas 5 h.
 const COPIA_PROCESSADOS_H = 5; // janela dos já processados que voltam na impressão
-function copiaImprimirProntos() {
+async function copiaImprimirProntos() {
   const prontos = window._prontosEnvio || [];
   // Processados nas últimas 5 h (09/11/2026, 18 h pedido reduzido para 5 h por ela): a Bárbara pagou o carrinho, o robô gerou os códigos e
   // processou na Shopify, e os 58 pedidos sumiram dos prontos antes de ela imprimir as cópias. Entram
   // os que têm etiqueta baixada pelo robô (o copiaImprimir confere, depois de abrir a janela).
   const recentes = copiaProcessadosRecentes().filter(n => !prontos.some(p => p.numero === n));
   if (!prontos.length && !recentes.length) { alert('Nenhum pedido pronto para envio agora.'); return; }
-  const res = loadLocal('vc:etiquetas-resultado') || {};
+  // Resultado fresco (15/12/2026): a transportadora de cada pedido vem do `feitos` do robô
+  let res = loadLocal('vc:etiquetas-resultado') || {};
+  try { res = (await etqLerResultado()) || res; } catch (_) {}
   const comEtiqueta = new Set(prontos.filter(p => !etqPendentes([p], res).length).map(p => p.numero));
-  copiaSelecaoAbrir(prontos, recentes, comEtiqueta);
+  copiaSelecaoAbrir(prontos, recentes, comEtiqueta, res.feitos || {});
+}
+
+// ─── MANDAÊ x FRENET NA IMPRESSÃO (15/12/2026) ──────────────────────────────────
+// Ela imprimiu a leva da Mandaê, pagou a Frenet e não tinha como imprimir só as da Frenet: vinha tudo junto.
+// Cada pedido mostra a transportadora, há "só Mandaê" / "só Frenet", e o que já foi impresso neste
+// aparelho (últimos 3 dias) vem desmarcado, com o selo "já impresso".
+const COPIA_IMPRESSOS_KEY = 'vc:copia-impressos', COPIA_IMPRESSOS_DIAS = 3;
+/** 'mandae' | 'frenet' | '' pelo registro do robô. Pura (testes). */
+function copiaTransportadora(feitos, numero) {
+  const f = feitos && feitos[numero];
+  if (!f) return '';
+  return f.mandae ? 'mandae' : 'frenet';
+}
+/** { numero: ISO } dos impressos neste aparelho nos últimos dias. */
+function copiaImpressosLer(agora = Date.now()) {
+  const m = loadLocal(COPIA_IMPRESSOS_KEY) || {}, out = {};
+  for (const [n, em] of Object.entries(m)) if (agora - Date.parse(em) < COPIA_IMPRESSOS_DIAS * 86400000) out[n] = em;
+  return out;
+}
+function copiaImpressosMarcar(numeros) {
+  const m = copiaImpressosLer(), em = new Date().toISOString();
+  for (const n of numeros) m[n] = em;
+  saveLocal(COPIA_IMPRESSOS_KEY, m);
 }
 
 /** Janela de escolha do que imprimir. `comEtiqueta` = Set dos prontos com etiqueta do robô. */
-function copiaSelecaoAbrir(prontos, recentes, comEtiqueta) {
+function copiaSelecaoAbrir(prontos, recentes, comEtiqueta, feitos = {}) {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const marcarProntos = n => comEtiqueta.size ? comEtiqueta.has(n) : true;
+  const impressos = copiaImpressosLer();
+  const marcarProntos = n => !impressos[n] && (comEtiqueta.size ? comEtiqueta.has(n) : true);
   const desde = Date.now() - COPIA_PROCESSADOS_H * 3600000;
   const hora = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  const tagTransp = t => t === 'mandae'
+    ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#ede9fe;color:#5b21b6;white-space:nowrap">Mandaê</span>'
+    : t === 'frenet' ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#dbeafe;color:#1e40af;white-space:nowrap">Frenet</span>' : '';
+  const tagImpresso = n => impressos[n] ? `<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#fef3c7;color:#92400e;white-space:nowrap">já impresso ${hora(impressos[n])}</span>` : '';
   const linha = (grupo, numero, cliente, info, tag, marcado) => `<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);cursor:pointer">
-      <input type="checkbox" class="copia-marca" data-grupo="${grupo}" data-numero="${esc(numero)}"${marcado ? ' checked' : ''}>
+      <input type="checkbox" class="copia-marca" data-grupo="${grupo}" data-numero="${esc(numero)}" data-transp="${copiaTransportadora(feitos, numero)}"${marcado ? ' checked' : ''}>
       <span style="font-weight:700;min-width:58px">${esc(numero)}</span>
       <span style="flex:1;min-width:0"><span class="copia-nome" data-numero="${esc(numero)}" style="font-weight:600">${esc(cliente)}</span><span style="display:block;font-size:11px;color:var(--text-sec);white-space:pre-line">${esc(info)}</span></span>
-      ${tag}</label>`;
+      ${tagImpresso(numero)}${tagTransp(copiaTransportadora(feitos, numero))}${tag}</label>`;
   const tagEtq = tem => tem
     ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#dcfce7;color:#166534;white-space:nowrap">etiqueta do robô</span>'
     : '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#f3f4f6;color:#6b7280;white-space:nowrap">sem etiqueta</span>';
@@ -12158,7 +12188,7 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta) {
     const det = (window._shopifyDetalhados || []).find(p => p.numero === n);
     // Processado sai da lista de abertos: o nome vem do /api/etiquetas-dados logo depois de abrir (copia-nome)
     return linha('recente', n, det && det.cliente ? det.cliente : 'carregando o nome...',
-      [resumoItens(itens), `processado às ${hora(rem.length ? rem[rem.length - 1].enviado_em : '')} · ${pecas} peça${pecas > 1 ? 's' : ''}`].filter(Boolean).join('\n'), tagEtq(true), true);
+      [resumoItens(itens), `processado às ${hora(rem.length ? rem[rem.length - 1].enviado_em : '')} · ${pecas} peça${pecas > 1 ? 's' : ''}`].filter(Boolean).join('\n'), tagEtq(true), !impressos[n]);
   }).join('');
   const titulo = t => `<div style="margin:14px 0 4px;font-size:10px;font-weight:700;text-transform:uppercase;color:var(--text-ter)">${t}</div>`;
 
@@ -12180,6 +12210,8 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta) {
     <div style="padding:0 22px 4px;display:flex;gap:14px;font-size:12px;margin-top:8px">
       <a href="#" id="copia-todos" style="color:var(--text-sec)">marcar todos</a>
       <a href="#" id="copia-nenhum" style="color:var(--text-sec)">desmarcar todos</a>
+      <a href="#" id="copia-so-mandae" style="color:#5b21b6;font-weight:600">só Mandaê</a>
+      <a href="#" id="copia-so-frenet" style="color:#1e40af;font-weight:600">só Frenet</a>
     </div>
     <div id="copia-lista" style="padding:0 22px;overflow-y:auto;font-size:13px">
       ${prontos.length ? titulo(`Prontos para envio (${prontos.length})`) + blocoProntos : ''}
@@ -12201,6 +12233,9 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta) {
   marcas().forEach(c => c.addEventListener('change', contar));
   m.querySelector('#copia-todos').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = true; }); contar(); };
   m.querySelector('#copia-nenhum').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = false; }); contar(); };
+  // "só X": marca as dessa transportadora, inclusive as já impressas (pode ser reimpressão); desmarca o resto
+  m.querySelector('#copia-so-mandae').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = c.dataset.transp === 'mandae'; }); contar(); };
+  m.querySelector('#copia-so-frenet').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = c.dataset.transp === 'frenet'; }); contar(); };
   m.querySelector('#copia-fechar').onclick = m.querySelector('#copia-cancelar').onclick = () => { m.style.display = 'none'; };
   // copiaImprimir abre a janela antes de qualquer await, ainda dentro deste clique (senão vira pop-up bloqueado)
   m.querySelector('#copia-ok').onclick = () => {
@@ -12208,6 +12243,7 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta) {
     const p = sel('pronto'), r = sel('recente');
     if (!p.length && !r.length) return;
     m.style.display = 'none';
+    copiaImpressosMarcar([...p, ...r]);
     copiaImprimir(p, r);
   };
   contar();
