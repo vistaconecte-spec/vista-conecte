@@ -436,7 +436,10 @@ export async function onRequestGet({ request, env }) {
       // Item sem NCM (a nota ficou pendente antes de o completarEEnviar gravar) ganha o da tabela por nome
       const ncmDoItem = it => NCM_INEXISTENTE[it.classificacaoFiscal] || it.classificacaoFiscal || ncmPorNome(it.descricao) || '';
       const trocaNcm = (nota.itens || []).some(it => ncmDoItem(it) !== (it.classificacaoFiscal || ''));
-      if (Object.keys(end).length || trocaNcm) {
+      // &sem_cadastro=1 (15/12/2026, #10139): o app não pode editar contato (403), e com o id o Bling valida pelo cadastro
+      // errado. Sem o id a nota usa os dados escritos nela.
+      const semCadastro = q.get('sem_cadastro') === '1';
+      if (Object.keys(end).length || trocaNcm || semCadastro) {
         // O PUT recalcula o total pelos itens: frete e desconto vão explícitos, como no completarEEnviar
         const itensCod = (nota.itens || []).map(it => ({ ...it, codigo: it.codigo || `VC${ref}`, classificacaoFiscal: ncmDoItem(it) }));
         const somaItens = itensCod.reduce((t, it) => t + Number(it.valor) * Number(it.quantidade), 0);
@@ -445,6 +448,7 @@ export async function onRequestGet({ request, env }) {
           contato: { ...nota.contato, endereco: { ...((nota.contato || {}).endereco || {}), ...end } } };
         if (desconto > 0) corpo.desconto = desconto;
         for (const k of ['id', 'xml', 'linkDanfe', 'linkPDF', 'chaveAcesso', 'situacao']) delete corpo[k];
+        if (semCadastro) { corpo.contato = { ...corpo.contato, tipoPessoa: soDigitos(corpo.contato.numeroDocumento).length === 14 ? 'J' : 'F' }; delete corpo.contato.id; }
         await esperar(PAUSA_MS);
         await bling(env, `/nfe/${anterior.nota}`, { method: 'PUT', body: corpo, token });
       }
