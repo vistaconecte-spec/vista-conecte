@@ -12146,6 +12146,19 @@ function copiaTransportadora(feitos, numero) {
   return f.mandae ? 'mandae' : 'frenet';
 }
 /** { numero: ISO } dos impressos neste aparelho nos últimos dias. */
+/** Dia (AAAA-MM-DD, horário local) em que o robô fez a etiqueta, '' se não fez. Pura (testes). */
+function copiaDiaEtiqueta(feitos, numero) {
+  const f = feitos && feitos[numero], d = f && new Date(f.em);
+  if (!d || isNaN(d)) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+/** Números para "só Mandaê"/"só Frenet": só a leva mais recente daquela transportadora (15/12/2026: a Frenet de
+ *  ontem, processada hoje cedo, entrava junto com a de hoje e davam 19 em vez de 7). Pura (testes). */
+function copiaSoTransportadora(linhas, transp) {
+  const dela = linhas.filter(l => l.transp === transp && l.dia);
+  const ultimo = dela.reduce((m, l) => l.dia > m ? l.dia : m, '');
+  return new Set(dela.filter(l => l.dia === ultimo).map(l => l.numero));
+}
 function copiaImpressosLer(agora = Date.now()) {
   const m = loadLocal(COPIA_IMPRESSOS_KEY) || {}, out = {};
   for (const [n, em] of Object.entries(m)) if (agora - Date.parse(em) < COPIA_IMPRESSOS_DIAS * 86400000) out[n] = em;
@@ -12164,15 +12177,16 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta, feitos = {}) {
   const marcarProntos = n => !impressos[n] && (comEtiqueta.size ? comEtiqueta.has(n) : true);
   const desde = Date.now() - COPIA_PROCESSADOS_H * 3600000;
   const hora = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
-  const tagTransp = t => t === 'mandae'
-    ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#ede9fe;color:#5b21b6;white-space:nowrap">Mandaê</span>'
-    : t === 'frenet' ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#dbeafe;color:#1e40af;white-space:nowrap">Frenet</span>' : '';
+  const diaCurto = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+  const tagTransp = (t, dia) => t === 'mandae'
+    ? `<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#ede9fe;color:#5b21b6;white-space:nowrap">Mandaê ${diaCurto(dia)}</span>`
+    : t === 'frenet' ? `<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#dbeafe;color:#1e40af;white-space:nowrap">Frenet ${diaCurto(dia)}</span>` : '';
   const tagImpresso = n => impressos[n] ? `<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#fef3c7;color:#92400e;white-space:nowrap">já impresso ${hora(impressos[n])}</span>` : '';
   const linha = (grupo, numero, cliente, info, tag, marcado) => `<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);cursor:pointer">
-      <input type="checkbox" class="copia-marca" data-grupo="${grupo}" data-numero="${esc(numero)}" data-transp="${copiaTransportadora(feitos, numero)}"${marcado ? ' checked' : ''}>
+      <input type="checkbox" class="copia-marca" data-grupo="${grupo}" data-numero="${esc(numero)}" data-transp="${copiaTransportadora(feitos, numero)}" data-dia="${copiaDiaEtiqueta(feitos, numero)}"${marcado ? ' checked' : ''}>
       <span style="font-weight:700;min-width:58px">${esc(numero)}</span>
       <span style="flex:1;min-width:0"><span class="copia-nome" data-numero="${esc(numero)}" style="font-weight:600">${esc(cliente)}</span><span style="display:block;font-size:11px;color:var(--text-sec);white-space:pre-line">${esc(info)}</span></span>
-      ${tagImpresso(numero)}${tagTransp(copiaTransportadora(feitos, numero))}${tag}</label>`;
+      ${tagImpresso(numero)}${tagTransp(copiaTransportadora(feitos, numero), copiaDiaEtiqueta(feitos, numero))}${tag}</label>`;
   const tagEtq = tem => tem
     ? '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#dcfce7;color:#166534;white-space:nowrap">etiqueta do robô</span>'
     : '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#f3f4f6;color:#6b7280;white-space:nowrap">sem etiqueta</span>';
@@ -12210,8 +12224,8 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta, feitos = {}) {
     <div style="padding:0 22px 4px;display:flex;gap:14px;font-size:12px;margin-top:8px">
       <a href="#" id="copia-todos" style="color:var(--text-sec)">marcar todos</a>
       <a href="#" id="copia-nenhum" style="color:var(--text-sec)">desmarcar todos</a>
-      <a href="#" id="copia-so-mandae" style="color:#5b21b6;font-weight:600">só Mandaê</a>
-      <a href="#" id="copia-so-frenet" style="color:#1e40af;font-weight:600">só Frenet</a>
+      <a href="#" id="copia-so-mandae" style="color:#5b21b6;font-weight:600" title="Marca a leva mais recente da Mandaê">só Mandaê (última leva)</a>
+      <a href="#" id="copia-so-frenet" style="color:#1e40af;font-weight:600" title="Marca a leva mais recente da Frenet">só Frenet (última leva)</a>
     </div>
     <div id="copia-lista" style="padding:0 22px;overflow-y:auto;font-size:13px">
       ${prontos.length ? titulo(`Prontos para envio (${prontos.length})`) + blocoProntos : ''}
@@ -12234,8 +12248,13 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta, feitos = {}) {
   m.querySelector('#copia-todos').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = true; }); contar(); };
   m.querySelector('#copia-nenhum').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = false; }); contar(); };
   // "só X": marca as dessa transportadora, inclusive as já impressas (pode ser reimpressão); desmarca o resto
-  m.querySelector('#copia-so-mandae').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = c.dataset.transp === 'mandae'; }); contar(); };
-  m.querySelector('#copia-so-frenet').onclick = e => { e.preventDefault(); marcas().forEach(c => { c.checked = c.dataset.transp === 'frenet'; }); contar(); };
+  const soTransp = t => e => {
+    e.preventDefault();
+    const quais = copiaSoTransportadora(marcas().map(c => ({ numero: c.dataset.numero, transp: c.dataset.transp, dia: c.dataset.dia })), t);
+    marcas().forEach(c => { c.checked = quais.has(c.dataset.numero); }); contar();
+  };
+  m.querySelector('#copia-so-mandae').onclick = soTransp('mandae');
+  m.querySelector('#copia-so-frenet').onclick = soTransp('frenet');
   m.querySelector('#copia-fechar').onclick = m.querySelector('#copia-cancelar').onclick = () => { m.style.display = 'none'; };
   // copiaImprimir abre a janela antes de qualquer await, ainda dentro deste clique (senão vira pop-up bloqueado)
   m.querySelector('#copia-ok').onclick = () => {

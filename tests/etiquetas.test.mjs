@@ -176,7 +176,10 @@ ok('/api/etiqueta-pdf só por login ou token: não está liberado para oficina/m
   const i = main.indexOf('function copiaTransportadora'), f = main.indexOf('function copiaImpressosLer');
   const ctx = new Function(main.slice(i, f) + '\nreturn { copiaTransportadora };')();
   ok('transportadora pelo feitos do robô', [ctx.copiaTransportadora({ '#1': { mandae: 'VSCNT00000101' }, '#2': { frenet_id: 5 } }, '#1'), ctx.copiaTransportadora({ '#2': { frenet_id: 5 } }, '#2'), ctx.copiaTransportadora({}, '#3')], ['mandae', 'frenet', '']);
-  ok('janela de impressão tem "só Mandaê" e "só Frenet"', [/id="copia-so-mandae"/.test(main), /id="copia-so-frenet"/.test(main), /c\.dataset\.transp === 'frenet'/.test(main)], [true, true, true]);
+  ok('janela de impressão tem "só Mandaê" e "só Frenet"', [/id="copia-so-mandae"/.test(main), /id="copia-so-frenet"/.test(main), /soTransp\('frenet'\)/.test(main)], [true, true, true]);
+  const j = main.indexOf('function copiaSoTransportadora'), k = main.indexOf('function copiaImpressosLer');
+  const so = new Function(main.slice(j, k) + '\nreturn copiaSoTransportadora;')();
+  ok('"só Frenet" marca só a leva mais recente (19 viravam 7)', [...so([{ numero: '#1', transp: 'frenet', dia: '2026-12-14' }, { numero: '#2', transp: 'frenet', dia: '2026-12-15' }, { numero: '#3', transp: 'mandae', dia: '2026-12-15' }, { numero: '#4', transp: 'frenet', dia: '2026-12-15' }], 'frenet')], ['#2', '#4']);
   ok('impresso fica anotado e volta desmarcado', [/copiaImpressosMarcar\(\[\.\.\.p, \.\.\.r\]\)/.test(main), /!impressos\[n\] && \(comEtiqueta/.test(main)], [true, true]);
 }
 
