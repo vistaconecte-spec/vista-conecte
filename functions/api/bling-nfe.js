@@ -394,6 +394,28 @@ export async function onRequestGet({ request, env }) {
       return json(await completarEEnviar(env, token, ref, anterior.nota, anterior, {}, order));
     }
 
+    if (acao === 'contato-endereco') {
+      // 15/12/2026 (#10139): o PUT da nota valida o município pelo CADASTRO da cliente no Bling; ela marcou Acre com
+      // CEP de Piancó/PB e a nota não saía. Corrige uf/município/bairro do contato do pedido (só desse pedido).
+      const ref = q.get('pedido');
+      if (!ref || q.get('confirmar') !== '1') return json({ erro: 'precisa de ?pedido=ID_DO_BLING&confirmar=1&uf=&municipio=' }, 400);
+      const token = await tokenValido(env);
+      const pedido = (await bling(env, `/pedidos/vendas/${ref}`, { token })).data;
+      const id = pedido && pedido.contato && pedido.contato.id;
+      if (!id) return json({ erro: 'pedido sem contato no Bling' }, 404);
+      await esperar(PAUSA_MS);
+      const c = (await bling(env, `/contatos/${id}`, { token })).data;
+      const geral = { ...((c.endereco || {}).geral || {}) };
+      for (const k of ['uf', 'municipio', 'bairro', 'complemento']) if (q.get(k) != null) geral[k] = q.get(k);
+      const corpo = { ...c, endereco: { ...(c.endereco || {}), geral } };
+      delete corpo.id;
+      await esperar(PAUSA_MS);
+      await bling(env, `/contatos/${id}`, { method: 'PUT', body: corpo, token });
+      await esperar(PAUSA_MS);
+      const depois = (await bling(env, `/contatos/${id}`, { token })).data;
+      return json({ ok: true, contato: id, antes: (c.endereco || {}).geral, depois: (depois.endereco || {}).geral });
+    }
+
     if (acao === 'reenviar') {
       // Nota presa (03/11/2026): pendente que deu 400 no envio, ou REJEITADA pela SEFAZ (situação 4),
       // cujo motivo a API não mostra. Opcionalmente corrige o endereço da cliente (&endereco= &numero=
