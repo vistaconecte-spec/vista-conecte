@@ -107,6 +107,7 @@ ok('aba NOTAS FISCAIS no menu, atrás da senha do Financeiro', mainjs.includes("
 ok('aba NOTAS volta depois do F5 (#notas)', mainjs.includes("notas: '__notas__'") && mainjs.includes('abrirNotas(null)'), true);
 console.log('\nNCM pela tabela (item sem NCM na nota)');
 const { ncmPorNome, completarNcmItens } = await import('../functions/_bling-nfe.js');
+ok('Conjunto Wide é linho, tecido plano (#10325) → 6204.29.00', ncmPorNome('Conjunto Wide - Preto / M'), '6204.29.00');
 ok('Macacão Amplo Marsala G (#9349) → 6114.30.00', ncmPorNome('Macacão Amplo - Marsala / G'), '6114.30.00');
 ok('Vestido Frente Única Longo → 6104.44.00', ncmPorNome('Vestido Frente Única Longo - Preto / U'), '6104.44.00');
 ok('Calça Flare Canelada → 6104.63.00', ncmPorNome('Calça Flare Canelada Nude Tamanho:M'), '6104.63.00');
@@ -124,7 +125,6 @@ ok('Moletom Gola Alta → 6110.20.00', ncmPorNome('Moletom Gola Alta Nude - G'),
 ok('Casaco Bear → 6102.30.00', ncmPorNome('Casaco Bear Marrom - M'), '6102.30.00');
 ok('Camiseta Oversized → 6109.10.00', ncmPorNome('Camiseta Oversized Black - G'), '6109.10.00');
 ok('bota (camurça/pelo) não tem NCM na tabela', ncmPorNome('Bota Aspen Tamanho:36'), null);
-ok('Conjunto Wide (tecido desconhecido) não tem NCM', ncmPorNome('Conjunto Wide Preto'), null);
 const comp = completarNcmItens([{ descricao: 'Macacão Amplo - Marsala / G', classificacaoFiscal: '' }, { descricao: 'Bota Slip', classificacaoFiscal: '' }, { descricao: 'X', classificacaoFiscal: '6104.63.00' }]);
 ok('completa só o item vazio que está na tabela', comp.itens.map(i => i.classificacaoFiscal), ['6114.30.00', '', '6104.63.00']);
 ok('item fora da tabela vira motivo (nota não sai)', comp.faltando, ['Bota Slip']);

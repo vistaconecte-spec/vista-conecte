@@ -101,6 +101,8 @@ export function ncmPorNome(nome) {
   if (tem('flat', 'sandalia')) return '6402.99.90';
   if (tem('bota')) return null;
   if (tem('top ') || n.startsWith('top')) return null;
+  // Conjunto Wide é de LINHO (data.js): tecido plano, cap. 62; conjunto feminino de outras matérias têxteis (18/12/2026, #10325)
+  if (tem('conjunto wide')) return '6204.29.00';
   if (tem('wide', 'conjunto longo', 'conjunto amplo longo', 'vestido midi', 'vestido aiga', 'forrado', 'xadrez', 'cropped meia manga')) return null;
   // Cropped Frente Única é Suplex (malha sintética): blusa de malha, 6106.20.00 (09/11/2026)
   if (tem('cropped frente unica')) return '6106.20.00';

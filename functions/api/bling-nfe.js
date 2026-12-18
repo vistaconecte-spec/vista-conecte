@@ -235,6 +235,12 @@ export async function onRequestGet({ request, env }) {
         await esperar(PAUSA_MS);
       }
       const d = await diagnosticar(env, token, ref, q.get('ignorar_nota'));
+      // &venda_vi=1 (18/12/2026, #10520): pedido criado pelo nosso app é venda que a Vi fechou no WhatsApp OU troca.
+      // A origem continua barrada (troca não leva nota de venda); este parâmetro libera UM pedido conferido como venda.
+      if (q.get('venda_vi') === '1' && d.decisao && d.decisao.motivos) {
+        d.decisao.motivos = d.decisao.motivos.filter(m => !/^pedido não é da loja online/.test(m));
+        d.decisao.emitir = d.decisao.motivos.length === 0;
+      }
       const saida = { decisao: d.decisao, resumo: d.resumo || null };
       if (acao === 'diagnostico' || q.get('confirmar') !== '1' || !d.decisao.emitir) {
         return json({ ...saida, emitido: false, ...(acao === 'emitir' && d.decisao.emitir ? { aviso: 'travas ok; falta &confirmar=1 pra emitir' } : {}) });
