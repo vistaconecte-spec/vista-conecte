@@ -5,27 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Instagram · Vista Conecte</title>
-<!-- Acompanhamento do Direct do @vistaconecte (21/12/2026). Abre dentro da pílula "Instagram" do
-     ATENDIMENTO (iframe) e fala com /api/instagram. Por enquanto só LÊ: responder daqui depende da
-     revisão da Meta (Advanced Access de instagram_manage_messages). Os números são calculados aqui,
-     no navegador, com as 20 últimas mensagens de cada conversa. -->
+<!-- Painel do @vistaconecte. Aba INSTAGRAM do sistema (iframe), desde 21/12/2026; antes era só o Direct,
+     dentro do ATENDIMENTO. Pedido da Bárbara: "mais gráficos, engajamento, quantos comentários, quantos
+     seguidores, um painel mais profissional" e "quanto de vendas o Instagram gera de forma orgânica".
+     Dados: /api/instagram (Meta, só leitura) e /api/instagram-vendas (pedidos da Shopify por origem).
+     Os números são montados aqui no navegador: as funções da Cloudflare só repassam (limite de 10 ms de CPU). -->
 <style>
   :root {
-    --azul: #3797F0; --azul-esc: #1877F2; --rosa: #C13584; --laranja: #F77737;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --neutro: #b8bec7;
+    --azul-esc: #1877F2; --rosa: #C13584; --laranja: #F77737;
     --balao-entra: #EFEFEF; --balao-sai: #3797F0;
-    --cinza-barra: #F5F6F7; --cinza-hover: #F7F7F8; --linha: #E6E8EB;
-    --texto: #111; --texto-sec: #6B7280; --aviso: #FFF4E5; --erro: #D92D20; --ok: #0F9D58;
+    --fundo: #F6F7F9; --sup: #fff; --cinza-barra: #F2F3F5; --cinza-hover: #F7F7F8; --linha: #E6E8EB; --grade: #EEF0F3;
+    --texto: #191919; --texto-sec: #666; --texto-ter: #8A8F98; --aviso: #FFF4E5; --erro: #C8312B; --ok: #0F7B3F;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { font: 14px/1.4 "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--texto); background: transparent; }
-  button, input { font: inherit; color: inherit; }
-  .app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; min-height: 480px; overflow: hidden; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(11,20,26,.12); }
+  html, body { margin: 0; }
+  body { font: 14px/1.4 "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--texto); background: var(--fundo); }
+  button, input, select { font: inherit; color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ── Topo ── */
+  .topo { position: sticky; top: 0; z-index: 5; background: var(--sup); border-bottom: 1px solid var(--linha); padding: 12px 18px 0; }
+  .perfil { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .foto { width: 44px; height: 44px; border-radius: 50%; padding: 2px; background: linear-gradient(45deg, var(--laranja), var(--rosa)); flex: none; }
+  .foto img, .foto span { width: 100%; height: 100%; border-radius: 50%; border: 2px solid #fff; display: block; object-fit: cover; background: #fff; }
+  .perfil .nome { font-weight: 700; font-size: 16px; }
+  .perfil .sub { font-size: 12.5px; color: var(--texto-sec); }
+  .periodo { margin-left: auto; display: flex; gap: 4px; background: var(--cinza-barra); border-radius: 999px; padding: 3px; }
+  .periodo button { border: 0; background: none; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13px; color: var(--texto-sec); }
+  .periodo button.ativo { background: var(--sup); color: var(--texto); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .estado { font-size: 12px; color: var(--texto-ter); }
+  .abas { display: flex; gap: 2px; margin-top: 10px; overflow-x: auto; }
+  .aba { border: 0; background: none; padding: 9px 14px; cursor: pointer; font-size: 13.5px; color: var(--texto-sec); border-bottom: 2px solid transparent; white-space: nowrap; }
+  .aba.ativo { color: var(--texto); font-weight: 600; border-bottom-color: var(--texto); }
+  .aba .selo { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: #FDECEA; color: var(--erro); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+
+  .secao { padding: 16px 18px 28px; max-width: 1280px; }
+  .secao[hidden] { display: none; }
+  h2 { font-size: 15px; margin: 22px 0 10px; display: flex; align-items: baseline; gap: 8px; }
+  h2:first-child { margin-top: 0; }
+  h2 small { font-weight: 400; font-size: 12px; color: var(--texto-ter); }
+  .bloco { background: var(--sup); border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; }
+  .grade-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .nota { font-size: 12px; color: var(--texto-ter); margin-top: 8px; }
+  .aviso { font-size: 12px; color: #6B4E16; background: var(--aviso); border-radius: 8px; padding: 6px 10px; display: inline-block; }
+  .vazio { padding: 24px 16px; text-align: center; color: var(--texto-sec); }
+  .link { border: 0; background: none; color: var(--azul-esc); cursor: pointer; font-size: 12.5px; padding: 0; text-decoration: none; }
+
+  /* ── Vendas ── */
+  .vendas { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 18px; align-items: start; }
+  .heroi > .v { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .heroi > .r { color: var(--texto-sec); font-size: 13px; margin-top: 2px; }
+  .heroi > .d { font-size: 12.5px; margin-top: 6px; }
+  .partes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .parte { background: var(--cinza-barra); border-radius: 8px; padding: 8px 10px; }
+  .parte .v { font-weight: 700; font-size: 16px; }
+  .parte .r { font-size: 11.5px; color: var(--texto-sec); }
+  .seg { display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--sup); margin: 4px 0 10px; }
+  .seg div { height: 100%; }
+  .legenda { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 14px; font-size: 12.5px; }
+  .legenda .it { display: flex; align-items: center; gap: 8px; }
+  .legenda .cor { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legenda .n { margin-left: auto; color: var(--texto-sec); }
+  .legenda b { font-weight: 600; }
 
   /* ── Números ── */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .kpi { background: var(--sup); border: 1px solid var(--linha); border-radius: 12px; padding: 10px 14px; }
+  .kpi .r { font-size: 12px; color: var(--texto-sec); }
+  .kpi .v { font-size: 22px; font-weight: 700; line-height: 1.25; }
+  .kpi .d { font-size: 12px; color: var(--texto-ter); }
+  .sobe { color: var(--ok); } .desce { color: var(--erro); }
+
+  /* ── Gráficos ── */
+  .graf-topo { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .graf-topo .t { font-weight: 600; font-size: 13.5px; }
+  .graf-topo .tot { color: var(--texto-sec); font-size: 12.5px; }
+  .graf-topo .link { margin-left: auto; }
+  svg.graf { width: 100%; height: 190px; display: block; overflow: visible; }
+  svg.graf text { font-size: 11px; fill: var(--texto-ter); }
+  .tabela-graf { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+  .tabela-graf th, .tabela-graf td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--linha); }
+  .tabela-graf td:last-child, .tabela-graf th:last-child { text-align: right; }
+  #dica { position: fixed; z-index: 20; pointer-events: none; background: #191919; color: #fff; font-size: 12px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; display: none; }
+  #dica b { display: block; }
+  .hbar { display: grid; grid-template-columns: minmax(110px, 38%) 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 0; }
+  .hbar .rot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hbar .trilho { height: 10px; }
+  .hbar .barra { height: 10px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+  .hbar .val { color: var(--texto-sec); min-width: 56px; text-align: right; }
+
+  /* ── Posts ── */
+  .tab-posts { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--sup); }
+  .tab-posts th { text-align: right; font-size: 12px; color: var(--texto-sec); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--linha); cursor: pointer; white-space: nowrap; user-select: none; }
+  .tab-posts th:first-child, .tab-posts th:nth-child(2) { text-align: left; }
+  .tab-posts th.ord { color: var(--texto); }
+  .tab-posts td { padding: 6px 8px; border-bottom: 1px solid var(--linha); text-align: right; vertical-align: middle; }
+  .tab-posts td:first-child, .tab-posts td:nth-child(2) { text-align: left; }
+  .tab-posts tr:hover td { background: var(--cinza-hover); }
+  .mini { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; display: block; background: var(--cinza-barra); }
+  .leg { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leg small { display: block; color: var(--texto-ter); font-size: 11.5px; }
+  .tipo { font-size: 11px; color: var(--texto-sec); background: var(--cinza-barra); border-radius: 4px; padding: 1px 6px; }
+  .rolagem { overflow-x: auto; border: 1px solid var(--linha); border-radius: 12px; }
+
+  /* ── Comentários ── */
+  .coment { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linha); align-items: flex-start; }
+  .coment:last-child { border-bottom: 0; }
+  .coment .corpo { flex: 1; min-width: 0; }
+  .coment .quem { font-weight: 600; }
+  .coment .txt { overflow-wrap: anywhere; }
+  .coment .h { font-size: 12px; color: var(--texto-ter); }
+
+  /* ── Direct ── */
+  .direct { display: grid; grid-template-rows: auto minmax(0, 1fr); height: calc(100vh - 150px); min-height: 480px; background: var(--sup); border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
   .numeros { border-bottom: 1px solid var(--linha); padding: 12px 16px 10px; }
-  .titulo { font-size: 20px; font-weight: 700; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
-  .embutida .titulo { display: none; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
   .card { background: var(--cinza-barra); border-radius: 10px; padding: 8px 12px; }
   .card .v { font-size: 22px; font-weight: 700; line-height: 1.2; }
@@ -33,15 +127,10 @@
   .card.alerta .v { color: var(--erro); }
   .card.bom .v { color: var(--ok); }
   .linha-extra { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
-  .dias-btn { border: 0; background: none; color: var(--azul-esc); cursor: pointer; font-size: 12.5px; padding: 2px 0; }
-  .estado { font-size: 12px; color: var(--texto-sec); margin-left: auto; }
-  .aviso { font-size: 12px; color: #6B4E16; background: var(--aviso); border-radius: 8px; padding: 6px 10px; }
   table.dias { border-collapse: collapse; margin-top: 8px; font-size: 12.5px; width: 100%; max-width: 640px; }
   table.dias th, table.dias td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--linha); white-space: nowrap; }
   table.dias th { color: var(--texto-sec); font-weight: 600; }
-
-  /* ── Lista + conversa ── */
-  .corpo { display: grid; grid-template-columns: minmax(300px, 32%) 1fr; min-height: 0; }
+  .corpo-d { display: grid; grid-template-columns: minmax(300px, 32%) 1fr; min-height: 0; }
   .lista { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--linha); }
   .lista-topo { padding: 10px 14px 4px; }
   .busca { display: flex; align-items: center; background: var(--cinza-barra); border-radius: 8px; padding: 0 12px; height: 34px; }
@@ -54,15 +143,14 @@
   .item:hover { background: var(--cinza-hover); }
   .item.ativo { background: #EEF4FD; }
   .av { flex: none; width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(45deg, var(--laranja), var(--rosa)); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; text-transform: uppercase; }
+  .av.peq { width: 32px; height: 32px; font-size: 13px; }
   .item-corpo { flex: 1; min-width: 0; }
   .l1, .l2 { display: flex; align-items: center; gap: 6px; }
-  .nome { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .nome { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hora { font-size: 12px; color: var(--texto-sec); flex: none; }
   .prev { flex: 1; font-size: 13px; color: var(--texto-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .espera { flex: none; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #FDECEA; color: var(--erro); }
   .espera.recente { background: #FFF4E5; color: #B45309; }
-  .vazio { padding: 28px 20px; text-align: center; color: var(--texto-sec); }
-
   .chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
   .chat-topo { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--linha); }
   .chat-topo .t { flex: 1; min-width: 0; }
@@ -83,53 +171,495 @@
   .rodape { flex: none; padding: 8px 16px; font-size: 12.5px; color: var(--texto-sec); border-top: 1px solid var(--linha); background: var(--cinza-barra); }
 
   @media (max-width: 760px) {
-    .corpo { grid-template-columns: 1fr; }
+    .vendas { grid-template-columns: 1fr; }
+    .periodo { margin-left: 0; }
+    .corpo-d { grid-template-columns: 1fr; }
     .chat { display: none; }
-    .app.com-chat .lista { display: none; }
-    .app.com-chat .chat { display: flex; }
+    .direct.com-chat .lista { display: none; }
+    .direct.com-chat .chat { display: flex; }
     .voltar { display: block; }
     .numeros table.dias { display: none; }
   }
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <div class="numeros">
-    <div class="titulo">Instagram · @vistaconecte</div>
-    <div class="cards" id="cards"><div class="card"><div class="v">…</div><div class="r">carregando as conversas</div></div></div>
-    <div class="linha-extra">
-      <button class="dias-btn" id="btn-dias">ver dia a dia ▾</button>
-      <span class="aviso">Por enquanto só leitura. Responder por aqui libera quando a Meta aprovar.</span>
-      <span class="estado" id="estado"></span>
+<div class="topo">
+  <div class="perfil">
+    <div class="foto" id="foto"><span></span></div>
+    <div><div class="nome" id="p-nome">@vistaconecte</div><div class="sub num" id="p-sub">carregando…</div></div>
+    <div class="periodo" id="periodo">
+      <button data-p="7" class="ativo">7 dias</button><button data-p="14">14 dias</button><button data-p="30">30 dias</button>
     </div>
-    <div id="dias" hidden></div>
+    <span class="estado" id="estado"></span>
   </div>
-  <div class="corpo">
-    <div class="lista">
-      <div class="lista-topo">
-        <div class="busca"><input id="busca" placeholder="Buscar pelo @" autocomplete="off"></div>
-        <div class="filtros">
-          <button class="filtro ativo" data-f="esperando">Esperando resposta</button>
-          <button class="filtro" data-f="todas">Todas</button>
-        </div>
-      </div>
-      <div class="itens" id="itens"></div>
-    </div>
-    <div class="chat" id="chat"><div class="vazio" style="margin:auto">Escolha uma conversa</div></div>
+  <div class="abas" id="abas">
+    <button class="aba ativo" data-s="geral">Visão geral</button>
+    <button class="aba" data-s="posts">Posts</button>
+    <button class="aba" data-s="coments">Comentários<span class="selo" id="selo-coment" hidden></span></button>
+    <button class="aba" data-s="direct">Direct<span class="selo" id="selo-direct" hidden></span></button>
+    <button class="aba" data-s="publico">Público</button>
   </div>
 </div>
+
+<!-- ═════════ VISÃO GERAL ═════════ -->
+<div class="secao" id="s-geral">
+  <h2>Vendas que vieram do Instagram sem anúncio <small id="v-periodo"></small></h2>
+  <div class="bloco">
+    <div class="vendas">
+      <div class="heroi" id="v-heroi"><div class="v">…</div><div class="r">carregando os pedidos</div></div>
+      <div>
+        <div style="font-size:12.5px;color:var(--texto-sec)">De onde vieram todas as vendas do site no período</div>
+        <div class="seg" id="v-seg"></div>
+        <div class="legenda" id="v-legenda"></div>
+      </div>
+    </div>
+    <div class="nota">Orgânico = link da bio, links de story, post e Direct (o Instagram manda a cliente pro site sem marcação de anúncio). Todo anúncio da loja sai marcado, por isso não entra aqui. "Sem origem" é quem chega sem deixar rastro, como link pelo WhatsApp ou site digitado. Valor com frete, sem pedido cancelado.</div>
+  </div>
+
+  <h2>Números do perfil <small id="k-periodo"></small></h2>
+  <div class="kpis" id="kpis"></div>
+
+  <h2>Dia a dia</h2>
+  <div class="grade-2">
+    <div class="bloco" id="g-seg"></div>
+    <div class="bloco" id="g-alc"></div>
+    <div class="bloco" id="g-vendas"></div>
+    <div class="bloco" id="g-com"></div>
+  </div>
+  <div class="nota">A Meta fecha o dia com atraso de 1 a 2 dias: o último dia pode aparecer baixo até fechar. O gráfico de novos seguidores soma dia por dia e o quadro "Começaram a seguir" é o total do período, e a Meta conta os dois de jeitos diferentes, por isso não batem exatamente.</div>
+</div>
+
+<!-- ═════════ POSTS ═════════ -->
+<div class="secao" id="s-posts" hidden>
+  <h2>Posts e reels <small>os mais recentes; clique no título da coluna para ordenar</small></h2>
+  <div class="rolagem"><table class="tab-posts" id="tab-posts"></table></div>
+  <div style="margin-top:10px"><button class="acao" id="mais-posts">Carregar mais 25</button></div>
+  <div class="nota">Engajamento = interações (curtidas, comentários, salvamentos, compartilhamentos) ÷ contas alcançadas. Números de anúncio não entram: são só os posts do perfil.</div>
+</div>
+
+<!-- ═════════ COMENTÁRIOS ═════════ -->
+<div class="secao" id="s-coments" hidden>
+  <div class="kpis" id="c-kpis"></div>
+  <h2>Perguntas sem resposta <small>dúvida de preço, link, tamanho, entrega... a mais nova primeiro</small></h2>
+  <div class="bloco" id="c-perg"></div>
+  <h2>Outros comentários sem resposta <small>elogio, emoji, marcação de amiga</small></h2>
+  <div class="bloco" id="c-outros"></div>
+  <div class="nota">Lidos os comentários dos posts carregados na aba Posts (até 50 por post). Comentário em anúncio não aparece aqui: a Meta não entrega esses pela mesma via. Conta como respondido quando a @vistaconecte respondeu dentro do comentário.</div>
+</div>
+
+<!-- ═════════ DIRECT ═════════ -->
+<div class="secao" id="s-direct" hidden>
+  <div class="direct" id="direct">
+    <div class="numeros">
+      <div class="cards" id="cards"><div class="card"><div class="v">…</div><div class="r">carregando as conversas</div></div></div>
+      <div class="linha-extra">
+        <button class="link" id="btn-dias">ver dia a dia ▾</button>
+        <span class="aviso">Por enquanto só leitura. Responder por aqui libera quando a Meta aprovar.</span>
+        <span class="estado" id="estado-d"></span>
+      </div>
+      <div id="dias" hidden></div>
+    </div>
+    <div class="corpo-d">
+      <div class="lista">
+        <div class="lista-topo">
+          <div class="busca"><input id="busca" placeholder="Buscar pelo @" autocomplete="off"></div>
+          <div class="filtros">
+            <button class="filtro ativo" data-f="esperando">Esperando resposta</button>
+            <button class="filtro" data-f="todas">Todas</button>
+          </div>
+        </div>
+        <div class="itens" id="itens"></div>
+      </div>
+      <div class="chat" id="chat"><div class="vazio" style="margin:auto">Escolha uma conversa</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ PÚBLICO ═════════ -->
+<div class="secao" id="s-publico" hidden>
+  <div class="grade-2">
+    <div class="bloco"><div class="graf-topo"><span class="t">Gênero</span></div><div id="pb-genero"><div class="vazio">carregando…</div></div></div>
+    <div class="bloco"><div class="graf-topo"><span class="t">Idade</span></div><div id="pb-idade"><div class="vazio">carregando…</div></div></div>
+    <div class="bloco"><div class="graf-topo"><span class="t">Cidades</span><span class="tot">as 12 com mais seguidores</span></div><div id="pb-cidade"><div class="vazio">carregando…</div></div></div>
+    <div class="bloco"><div class="graf-topo"><span class="t">Países</span></div><div id="pb-pais"><div class="vazio">carregando…</div></div></div>
+  </div>
+  <div class="nota">Dados da Meta sobre os seguidores (só contas que informam idade, gênero e cidade).</div>
+</div>
+
+<div id="dica"></div>
 <script>
 const API = '/api/instagram';
 const CONTA = '17841401305815035'; // id do @vistaconecte
 const DIA_MS = 864e5;
 const $ = (id) => document.getElementById(id);
-if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embutida');
-
-const conversas = new Map(); // id -> { id, user, msgs:[{loja,t,txt}], atual }
-let filtro = 'esperando', aberta = null, carregando = false;
-
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dt = (s) => new Date(String(s).replace(/\+0000$/, 'Z'));
+const fmt = (n) => (n == null ? 'sem dado' : Math.round(n).toLocaleString('pt-BR'));
+const pct = (x, casas = 1) => (x == null || !isFinite(x) ? 'sem dado' : (x * 100).toFixed(casas).replace('.', ',') + '%');
+function brl(centavos, curto) {
+  const v = centavos / 100;
+  if (curto && v >= 1e4) return 'R$ ' + (v / 1e3).toFixed(1).replace('.', ',') + ' mil';
+  return 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+}
+const diaCurto = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const diaLongo = (d) => d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+async function api(params, base = API) {
+  const r = await fetch(base + '?' + new URLSearchParams(params), { credentials: 'same-origin' });
+  if (r.status === 401) throw new Error('Sessão vencida: recarregue o painel e entre de novo.');
+  const d = await r.json().catch(() => ({}));
+  if (d.error) throw new Error('Meta: ' + (d.error.message || 'erro'));
+  if (!r.ok || d.erro) throw new Error(d.erro || ('erro ' + r.status));
+  return d;
+}
+
+// ── Abas e período ──────────────────────────────────────────────────────────
+let periodo = 7;
+const carregadas = new Set();
+function mostrar(sec) {
+  document.querySelectorAll('.aba').forEach((b) => b.classList.toggle('ativo', b.dataset.s === sec));
+  document.querySelectorAll('.secao').forEach((s) => { s.hidden = s.id !== 's-' + sec; });
+  if (sec === 'publico' && !carregadas.has('publico')) { carregadas.add('publico'); carregarPublico(); }
+  if (sec === 'posts') desenharPosts();
+  if (sec === 'coments') desenharComentarios();
+  try { history.replaceState(null, '', '#' + sec); } catch (e) {}
+}
+$('abas').addEventListener('click', (e) => { const b = e.target.closest('.aba'); if (b) mostrar(b.dataset.s); });
+$('periodo').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  periodo = +b.dataset.p;
+  document.querySelectorAll('#periodo button').forEach((x) => x.classList.toggle('ativo', x === b));
+  carregarGeral();
+  desenharComentarios();
+});
+
+// ── Dica (tooltip) ──────────────────────────────────────────────────────────
+const dica = $('dica');
+function mostrarDica(e, html) {
+  dica.innerHTML = html; dica.style.display = 'block';
+  const w = dica.offsetWidth, h = dica.offsetHeight;
+  let x = e.clientX + 12, y = e.clientY - h - 10;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 12;
+  if (y < 8) y = e.clientY + 14;
+  dica.style.left = x + 'px'; dica.style.top = y + 'px';
+}
+const esconderDica = () => { dica.style.display = 'none'; };
+
+// ── Gráfico de colunas / área (uma série, uma cor) ─────────────────────────
+// pontos: [{ d: Date, v: número, txt: 'texto do valor' }]
+function grafico(el, titulo, total, pontos, tipo, fmtV = fmt) {
+  if (!pontos.length) { el.innerHTML = `<div class="graf-topo"><span class="t">${esc(titulo)}</span></div><div class="vazio">sem dado no período</div>`; return; }
+  const W = 600, H = 190, pe = 34, pd = 6, pt = 10, pb = 22;
+  const max = Math.max(1, ...pontos.map((p) => p.v));
+  const passo = Math.pow(10, Math.floor(Math.log10(max)));
+  const topo = Math.ceil(max / passo) * passo;
+  const y = (v) => pt + (H - pt - pb) * (1 - v / topo);
+  const larg = (W - pe - pd) / pontos.length;
+  const x = (i) => pe + larg * i + larg / 2;
+  let svg = '';
+  for (let k = 0; k <= 2; k++) {
+    const v = topo * k / 2, yy = y(v);
+    svg += `<line x1="${pe}" x2="${W - pd}" y1="${yy}" y2="${yy}" stroke="var(--grade)" stroke-width="1"/>`;
+    svg += `<text x="${pe - 6}" y="${yy + 4}" text-anchor="end">${esc(fmtCurto(v))}</text>`;
+  }
+  const cada = Math.ceil(pontos.length / 7);
+  pontos.forEach((p, i) => { if ((pontos.length - 1 - i) % cada === 0) svg += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(diaCurto(p.d))}</text>`; });
+  if (tipo === 'area') {
+    const pts = pontos.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`);
+    svg += `<path d="M${x(0)},${y(0)} L${pts.join(' L')} L${x(pontos.length - 1)},${y(0)} Z" fill="var(--s1)" opacity=".12"/>`;
+    svg += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+    svg += `<circle id="pt-${el.id}" r="4" fill="var(--s1)" stroke="#fff" stroke-width="2" style="display:none"/>`;
+    svg += `<line id="cruz-${el.id}" y1="${pt}" y2="${H - pb}" stroke="var(--texto-ter)" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>`;
+  } else {
+    const lb = Math.min(24, Math.max(3, larg - 2));
+    pontos.forEach((p, i) => {
+      const yy = y(p.v), h = y(0) - yy;
+      if (h <= 0) return;
+      const r = Math.min(4, lb / 2, h);
+      const x0 = x(i) - lb / 2, x1 = x0 + lb, y0 = y(0);
+      svg += `<path d="M${x0},${y0} L${x0},${yy + r} Q${x0},${yy} ${x0 + r},${yy} L${x1 - r},${yy} Q${x1},${yy} ${x1},${yy + r} L${x1},${y0} Z" fill="var(--s1)" data-i="${i}"/>`;
+    });
+  }
+  pontos.forEach((p, i) => { svg += `<rect x="${pe + larg * i}" y="${pt}" width="${larg}" height="${H - pt - pb}" fill="transparent" data-i="${i}"/>`; });
+  el.innerHTML = `<div class="graf-topo"><span class="t">${esc(titulo)}</span><span class="tot num">${esc(total)}</span><button class="link">ver em tabela</button></div>
+    <svg class="graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(titulo)}">${svg}</svg>
+    <table class="tabela-graf num" hidden><tr><th>Dia</th><th>${esc(titulo)}</th></tr>${pontos.slice().reverse().map((p) => `<tr><td>${esc(diaLongo(p.d))}</td><td>${esc(fmtV(p.v))}</td></tr>`).join('')}</table>`;
+  const s = el.querySelector('svg');
+  s.addEventListener('mousemove', (e) => {
+    const i = e.target.dataset?.i; if (i == null) { esconderDica(); return; }
+    const p = pontos[i];
+    if (tipo === 'area') {
+      const c = s.querySelector('circle'), l = s.querySelector('line[id^=cruz]');
+      c.setAttribute('cx', x(i)); c.setAttribute('cy', y(p.v)); c.style.display = '';
+      l.setAttribute('x1', x(i)); l.setAttribute('x2', x(i)); l.style.display = '';
+    }
+    mostrarDica(e, `<b>${esc(fmtV(p.v))}</b>${esc(diaLongo(p.d))}`);
+  });
+  s.addEventListener('mouseleave', () => { esconderDica(); s.querySelectorAll('circle, line[id^=cruz]').forEach((n) => { n.style.display = 'none'; }); });
+  el.querySelector('.link').onclick = (e) => { const t = el.querySelector('table'); t.hidden = !t.hidden; e.target.textContent = t.hidden ? 'ver em tabela' : 'ver gráfico'; s.style.display = t.hidden ? '' : 'none'; };
+}
+function fmtCurto(v) {
+  if (v >= 1e6) return (v / 1e6).toFixed(1).replace('.0', '').replace('.', ',') + ' mi';
+  if (v >= 1e3) return (v / 1e3).toFixed(v >= 1e4 ? 0 : 1).replace('.0', '').replace('.', ',') + ' mil';
+  return String(Math.round(v));
+}
+
+// ── Visão geral ─────────────────────────────────────────────────────────────
+// A Meta fecha o dia em horário do Pacífico: o valor com end_time 21/12 08:00 UTC é o dia 20.
+const diaDaMeta = (endTime) => new Date(dt(endTime).getTime() - DIA_MS + 12 * 36e5);
+const serieMeta = (d) => (d.data?.[0]?.values || []).map((x) => ({ d: diaDaMeta(x.end_time), v: x.value || 0 }));
+const totais = (d) => Object.fromEntries((d.data || []).map((m) => [m.name, m.total_value?.value ?? null]));
+function seguirTotais(d) {
+  const r = d.data?.[0]?.total_value?.breakdowns?.[0]?.results || [];
+  const v = (k) => r.find((x) => x.dimension_values?.[0] === k)?.value || 0;
+  return { entraram: v('FOLLOWER'), sairam: v('NON_FOLLOWER') };
+}
+function janela(p, voltas = 0) {
+  const ate = Math.floor(Date.now() / 1000) - voltas * p * 86400;
+  return { desde: String(ate - p * 86400), ate: String(ate) };
+}
+function delta(atual, antes, menorMelhor) {
+  if (atual == null || antes == null || !antes) return '<span>sem comparação</span>';
+  const x = (atual - antes) / antes;
+  if (Math.abs(x) < 0.005) return `<span>igual aos ${periodo} dias antes</span>`;
+  const bom = menorMelhor ? x < 0 : x > 0;
+  return `<span class="${bom ? 'sobe' : 'desce'}">${x > 0 ? '▲' : '▼'} ${pct(Math.abs(x), 0)}</span> vs ${periodo} dias antes`;
+}
+
+const CANAIS = [
+  ['ig', 'Instagram orgânico', 'var(--s1)'],
+  ['meta_pago', 'Anúncio da Meta', 'var(--s2)'],
+  ['google', 'Google', 'var(--s3)'],
+  ['direto', 'Sem origem (WhatsApp, digitado)', 'var(--s4)'],
+  ['outros', 'Outros (pedido manual, apps)', 'var(--neutro)'],
+];
+const ehIg = (k) => k === 'ig_bio' || k === 'ig_organico' || k === 'ig_direct';
+function somaCanais(canais) {
+  const s = { ig: { pedidos: 0, centavos: 0 } };
+  for (const [k, v] of Object.entries(canais || {})) {
+    const alvo = ehIg(k) ? 'ig' : k;
+    (s[alvo] ||= { pedidos: 0, centavos: 0 });
+    s[alvo].pedidos += v.pedidos; s[alvo].centavos += v.centavos;
+  }
+  return s;
+}
+
+let geralSeq = 0;
+async function carregarGeral() {
+  const seq = ++geralSeq, p = periodo, agora = janela(p), antes = janela(p, 1), mes = janela(30);
+  const rot = `últimos ${p} dias`;
+  $('v-periodo').textContent = rot; $('k-periodo').textContent = rot;
+  $('estado').textContent = 'atualizando…';
+  const pega = (params, base) => api(params, base).catch((e) => ({ _erro: e.message }));
+  const [met, metA, seg, segA, segDia, alc, ven, venA] = await Promise.all([
+    pega({ acao: 'metricas', ...agora }), pega({ acao: 'metricas', ...antes }),
+    pega({ acao: 'seguir', ...agora }), pega({ acao: 'seguir', ...antes }),
+    pega({ acao: 'serie', metrica: 'follower_count', ...mes }),
+    pega({ acao: 'serie', metrica: 'reach', ...agora }),
+    pega(agora, '/api/instagram-vendas'), pega(antes, '/api/instagram-vendas'),
+  ]);
+  if (seq !== geralSeq) return;
+  const erros = [met, seg, alc, ven].filter((x) => x._erro).map((x) => x._erro);
+  $('estado').textContent = erros.length ? erros[0] : 'atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  // Vendas
+  if (ven._erro) { $('v-heroi').innerHTML = `<div class="vazio">${esc(ven._erro)}</div>`; }
+  else {
+    const s = somaCanais(ven.canais), sA = venA._erro ? null : somaCanais(venA.canais);
+    const ig = s.ig, c = ven.canais || {};
+    const tot = Object.values(s).reduce((a, x) => a + x.centavos, 0);
+    $('v-heroi').innerHTML = `<div class="v num">${esc(brl(ig.centavos))}</div>
+      <div class="r">${fmt(ig.pedidos)} pedidos · ${pct(tot ? ig.centavos / tot : null, 0)} de tudo que o site vendeu</div>
+      <div class="d">${delta(ig.centavos, sA?.ig.centavos)}</div>
+      <div class="partes">
+        <div class="parte"><div class="v num">${esc(brl(c.ig_bio?.centavos || 0, true))}</div><div class="r">link da bio · ${fmt(c.ig_bio?.pedidos || 0)} ped.</div></div>
+        <div class="parte"><div class="v num">${esc(brl(c.ig_organico?.centavos || 0, true))}</div><div class="r">story, post e Direct · ${fmt(c.ig_organico?.pedidos || 0)} ped.</div></div>
+        <div class="parte"><div class="v num">${esc(brl(c.ig_direct?.centavos || 0, true))}</div><div class="r">link da Vi no Direct · ${fmt(c.ig_direct?.pedidos || 0)} ped.</div></div>
+      </div>`;
+    $('v-seg').innerHTML = CANAIS.map(([k, , cor]) => { const v = s[k]?.centavos || 0; return v ? `<div style="flex:${v};background:${cor}" title=""></div>` : ''; }).join('');
+    $('v-legenda').innerHTML = CANAIS.map(([k, nome, cor]) => {
+      const v = s[k] || { pedidos: 0, centavos: 0 };
+      return `<div class="it"><span class="cor" style="background:${cor}"></span><span>${esc(nome)}</span><span class="n num"><b>${esc(brl(v.centavos, true))}</b> · ${pct(tot ? v.centavos / tot : null, 0)}</span></div>`;
+    }).join('');
+    // vendas orgânicas por dia (horário de Brasília)
+    const pts = [];
+    for (let i = p - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * DIA_MS - 3 * 36e5); const k = d.toISOString().slice(0, 10);
+      const dia = ven.dias?.[k] || {};
+      const v = Object.entries(dia).filter(([kk]) => ehIg(kk)).reduce((a, [, x]) => a + x.centavos, 0);
+      pts.push({ d: new Date(k + 'T12:00'), v: v / 100 });
+    }
+    grafico($('g-vendas'), 'Vendas orgânicas do Instagram', brl(ig.centavos), pts, 'barra', (v) => brl(v * 100));
+  }
+
+  // Números do perfil
+  const t = met._erro ? {} : totais(met), tA = metA._erro ? {} : totais(metA);
+  const sg = seg._erro ? null : seguirTotais(seg), sgA = segA._erro ? null : seguirTotais(segA);
+  const eng = t.reach ? t.total_interactions / t.reach : null, engA = tA.reach ? tA.total_interactions / tA.reach : null;
+  const kp = [
+    ['Começaram a seguir', sg?.entraram, sgA?.entraram],
+    ['Deixaram de seguir', sg?.sairam, sgA?.sairam, true],
+    ['Saldo de seguidores', sg ? sg.entraram - sg.sairam : null, sgA ? sgA.entraram - sgA.sairam : null],
+    ['Contas alcançadas', t.reach, tA.reach],
+    ['Visitas ao perfil', t.profile_views, tA.profile_views],
+    ['Cliques no link do perfil', t.website_clicks, tA.website_clicks],
+    ['Contas que interagiram', t.accounts_engaged, tA.accounts_engaged],
+    ['Interações', t.total_interactions, tA.total_interactions],
+    ['Taxa de engajamento', eng, engA, false, true],
+    ['Curtidas', t.likes, tA.likes],
+    ['Comentários', t.comments, tA.comments],
+    ['Compartilhamentos', t.shares, tA.shares],
+    ['Salvamentos', t.saves, tA.saves],
+    ['Respostas a stories', t.replies, tA.replies],
+  ];
+  $('kpis').innerHTML = kp.map(([r, v, a, menor, ehPct]) => `<div class="kpi"><div class="r">${esc(r)}</div><div class="v num">${ehPct ? pct(v) : (v != null && v > 0 && r.startsWith('Saldo') ? '+' : '') + fmt(v)}</div><div class="d">${delta(v, a, menor)}</div></div>`).join('');
+
+  // Séries
+  let seguidores = segDia._erro ? [] : serieMeta(segDia);
+  if (seguidores.length && seguidores[seguidores.length - 1].v === 0) seguidores.pop(); // dia ainda não fechado
+  seguidores = seguidores.slice(-p);
+  grafico($('g-seg'), 'Novos seguidores por dia', fmt(seguidores.reduce((a, x) => a + x.v, 0)) + ' no período', seguidores, 'barra');
+  let alcance = alc._erro ? [] : serieMeta(alc);
+  if (alcance.length && alcance[alcance.length - 1].v === 0) alcance.pop();
+  grafico($('g-alc'), 'Contas alcançadas por dia', t.reach != null ? fmt(t.reach) + ' contas únicas no período' : '', alcance, 'area');
+  desenharComentariosDia();
+}
+
+// ── Posts ───────────────────────────────────────────────────────────────────
+let posts = [], postsApos = null, postsCarregando = false, ordem = { col: 'data', desc: true };
+const metricaPost = (m, nome) => m.insights?.data?.find((x) => x.name === nome)?.values?.[0]?.value ?? null;
+const TIPOS = { REELS: 'Reels', FEED: 'Post', STORY: 'Story' };
+function tipoPost(m) { return m.media_product_type === 'REELS' ? 'Reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'Carrossel' : m.media_type === 'VIDEO' ? 'Vídeo' : TIPOS[m.media_product_type] || 'Foto'; }
+async function carregarPosts(mais) {
+  if (postsCarregando) return; postsCarregando = true;
+  $('mais-posts').textContent = 'carregando…';
+  try {
+    const d = await api(mais && postsApos ? { acao: 'posts', apos: postsApos } : { acao: 'posts' });
+    const novos = (d.data || []).map((m) => {
+      const reach = metricaPost(m, 'reach'), inter = metricaPost(m, 'total_interactions');
+      return { id: m.id, data: dt(m.timestamp), link: m.permalink, img: m.thumbnail_url || m.media_url, leg: (m.caption || '').split('\n')[0], tipo: tipoPost(m),
+        alcance: reach, views: metricaPost(m, 'views'), curtidas: m.like_count ?? null, coments: m.comments_count ?? 0,
+        salvos: metricaPost(m, 'saved'), compart: metricaPost(m, 'shares'), inter, eng: reach ? inter / reach : null,
+        comentarios: (m.comments?.data || []).map((c) => ({ id: c.id, user: c.username, txt: c.text || '', t: dt(c.timestamp), respondido: (c.replies?.data || []).some((r) => r.username === 'vistaconecte') })) };
+    });
+    posts = mais ? posts.concat(novos) : novos;
+    postsApos = d.paging?.next ? d.paging.cursors?.after : null;
+  } catch (e) {
+    $('tab-posts').innerHTML = `<tr><td class="vazio">${esc(e.message)}</td></tr>`;
+  } finally {
+    postsCarregando = false;
+    $('mais-posts').textContent = 'Carregar mais 25';
+    $('mais-posts').hidden = !postsApos;
+  }
+  desenharPosts(); desenharComentarios(); desenharComentariosDia();
+}
+const COLS = [['data', 'Post'], ['tipo', ''], ['alcance', 'Alcance'], ['views', 'Visualizações'], ['curtidas', 'Curtidas'], ['coments', 'Comentários'], ['salvos', 'Salvos'], ['compart', 'Compart.'], ['eng', 'Engajamento']];
+function desenharPosts() {
+  if (!posts.length) { if (!postsCarregando) $('tab-posts').innerHTML = '<tr><td class="vazio">Nenhum post</td></tr>'; return; }
+  const melhor = Math.max(...posts.map((p) => p.eng || 0));
+  const lista = posts.slice().sort((a, b) => { const x = a[ordem.col] ?? -1, y = b[ordem.col] ?? -1; return (x > y ? 1 : x < y ? -1 : 0) * (ordem.desc ? -1 : 1); });
+  $('tab-posts').innerHTML = `<tr>${COLS.map(([k, n], i) => i === 1 ? '<th></th>' : `<th data-c="${k}" class="${ordem.col === k ? 'ord' : ''}">${esc(n)}${ordem.col === k ? (ordem.desc ? ' ▾' : ' ▴') : ''}</th>`).join('')}</tr>` +
+    lista.map((p) => `<tr><td style="width:56px"><a href="${esc(p.link)}" target="_blank" rel="noopener">${p.img ? `<img class="mini" src="${esc(p.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="mini"></div>'}</a></td>
+      <td><div class="leg">${esc(p.leg || 'sem legenda')}<small>${esc(p.data.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }))} · <span class="tipo">${esc(p.tipo)}</span></small></div></td>
+      <td class="num">${fmt(p.alcance)}</td><td class="num">${fmt(p.views)}</td><td class="num">${fmt(p.curtidas)}</td><td class="num">${fmt(p.coments)}</td>
+      <td class="num">${fmt(p.salvos)}</td><td class="num">${fmt(p.compart)}</td><td class="num">${p.eng != null && p.eng === melhor && melhor > 0 ? '★ ' : ''}${pct(p.eng)}</td></tr>`).join('');
+}
+$('tab-posts').addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-c]'); if (!th) return;
+  const c = th.dataset.c; ordem = { col: c, desc: ordem.col === c ? !ordem.desc : true }; desenharPosts();
+});
+$('mais-posts').onclick = () => carregarPosts(true);
+
+// ── Comentários ─────────────────────────────────────────────────────────────
+// Pergunta = espera resposta da loja (preço, link, tamanho, entrega, reclamação). O resto é elogio/emoji.
+const PERGUNTA = /\?|valor|pre[çc]o|link|tamanh|\btem\b|quero|frete|compr|estoque|dispon|parcel|\bpix\b|como fa[çz]|onde|quanto|manda|chegou|chega|pedido|entrega|rastre|troca|golpe|reclam|demora|\bgg\b|\bpp\b/i;
+function todosComentarios() {
+  const out = [];
+  for (const p of posts) for (const c of p.comentarios) if (c.user !== 'vistaconecte') out.push({ ...c, post: p });
+  return out.sort((a, b) => b.t - a.t);
+}
+function comentHtml(c) {
+  return `<div class="coment"><a href="${esc(c.post.link)}" target="_blank" rel="noopener" title="abrir o post">${c.post.img ? `<img class="mini" src="${esc(c.post.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="mini"></div>'}</a>
+    <div class="corpo"><div><span class="quem">@${esc(c.user)}</span> <span class="txt">${esc(c.txt)}</span></div>
+    <div class="h">${esc(c.t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }))} ${esc(c.t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))} · ${esc(dur(Date.now() - c.t))} atrás · <a class="link" href="${esc(c.post.link)}" target="_blank" rel="noopener">responder no post</a></div></div></div>`;
+}
+function desenharComentarios() {
+  if (!posts.length) { const m = `<div class="vazio">${postsCarregando ? 'carregando…' : 'sem comentários'}</div>`; $('c-perg').innerHTML = m; $('c-outros').innerHTML = m; return; }
+  const todos = todosComentarios();
+  const lim = Date.now() - periodo * DIA_MS;
+  const noPeriodo = todos.filter((c) => c.t >= lim);
+  const sem = todos.filter((c) => !c.respondido);
+  const perg = sem.filter((c) => PERGUNTA.test(c.txt)), outros = sem.filter((c) => !PERGUNTA.test(c.txt));
+  const respPer = noPeriodo.filter((c) => c.respondido).length;
+  $('c-kpis').innerHTML = [
+    [`Comentários nos últimos ${periodo} dias`, fmt(noPeriodo.length)],
+    ['Respondidos pela loja (período)', noPeriodo.length ? pct(respPer / noPeriodo.length, 0) : 'sem dado'],
+    ['Perguntas sem resposta', fmt(perg.length), perg.length ? 'desce' : 'sobe'],
+    ['Outros sem resposta', fmt(outros.length)],
+  ].map(([r, v, cls]) => `<div class="kpi"><div class="r">${esc(r)}</div><div class="v num ${cls || ''}">${esc(v)}</div></div>`).join('');
+  $('c-perg').innerHTML = perg.length ? perg.map(comentHtml).join('') : '<div class="vazio">Nenhuma pergunta esperando resposta 🎉</div>';
+  $('c-outros').innerHTML = outros.length ? outros.slice(0, 60).map(comentHtml).join('') : '<div class="vazio">Nada pendente</div>';
+  const selo = $('selo-coment'); selo.hidden = !perg.length; selo.textContent = perg.length;
+}
+function desenharComentariosDia() {
+  const el = $('g-com');
+  if (!posts.length) { el.innerHTML = '<div class="graf-topo"><span class="t">Comentários por dia</span></div><div class="vazio">carregando…</div>'; return; }
+  const cont = {};
+  for (const c of todosComentarios()) { const k = c.t.toLocaleDateString('sv-SE'); cont[k] = (cont[k] || 0) + 1; }
+  const pts = [];
+  for (let i = periodo - 1; i >= 0; i--) { const d = new Date(Date.now() - i * DIA_MS); pts.push({ d, v: cont[d.toLocaleDateString('sv-SE')] || 0 }); }
+  grafico(el, 'Comentários por dia', fmt(pts.reduce((a, x) => a + x.v, 0)) + ' nos posts do perfil', pts, 'barra');
+}
+
+// ── Público ─────────────────────────────────────────────────────────────────
+const resultados = (d) => d.data?.[0]?.total_value?.breakdowns?.[0]?.results || [];
+function barrasH(el, itens, total) {
+  const max = Math.max(1, ...itens.map((x) => x.v));
+  el.innerHTML = itens.map((x) => `<div class="hbar"><span class="rot" title="${esc(x.rot)}">${esc(x.rot)}</span><div class="trilho"><div class="barra" style="width:${(x.v / max * 100).toFixed(1)}%"></div></div><span class="val num">${pct(x.v / total, 1)}</span></div>`).join('');
+  el.querySelectorAll('.hbar').forEach((h, i) => { h.addEventListener('mousemove', (e) => mostrarDica(e, `<b>${esc(fmt(itens[i].v))} seguidores</b>${esc(itens[i].rot)}`)); h.addEventListener('mouseleave', esconderDica); });
+}
+async function carregarPublico() {
+  const pega = (por) => api({ acao: 'publico', por }).catch((e) => ({ _erro: e.message }));
+  const [idg, cid, pais] = await Promise.all([pega('age,gender'), pega('city'), pega('country')]);
+  if (idg._erro) { $('pb-genero').innerHTML = $('pb-idade').innerHTML = `<div class="vazio">${esc(idg._erro)}</div>`; }
+  else {
+    const r = resultados(idg), g = { F: 0, M: 0, U: 0 }, idade = {};
+    for (const x of r) { const [a, s] = x.dimension_values; g[s] = (g[s] || 0) + x.value; idade[a] = (idade[a] || 0) + x.value; }
+    const tot = g.F + g.M + g.U || 1;
+    const partes = [['F', 'Mulheres', 'var(--s1)'], ['M', 'Homens', 'var(--s2)'], ['U', 'Não informado', 'var(--neutro)']];
+    $('pb-genero').innerHTML = `<div class="seg" style="height:14px">${partes.map(([k, , c]) => g[k] ? `<div style="flex:${g[k]};background:${c}"></div>` : '').join('')}</div>
+      <div class="legenda">${partes.map(([k, n, c]) => `<div class="it"><span class="cor" style="background:${c}"></span><span>${n}</span><span class="n num"><b>${pct(g[k] / tot, 0)}</b> · ${fmt(g[k])}</span></div>`).join('')}</div>`;
+    const faixas = Object.keys(idade).sort();
+    barrasH($('pb-idade'), faixas.map((a) => ({ rot: a + ' anos', v: idade[a] })), tot);
+  }
+  if (cid._erro) $('pb-cidade').innerHTML = `<div class="vazio">${esc(cid._erro)}</div>`;
+  else {
+    const r = resultados(cid).map((x) => ({ rot: x.dimension_values[0].replace(/ \(state\)/, ''), v: x.value })).sort((a, b) => b.v - a.v);
+    const totG = idg._erro ? r.reduce((a, x) => a + x.v, 0) : resultados(idg).reduce((a, x) => a + x.value, 0);
+    barrasH($('pb-cidade'), r.slice(0, 12), totG || 1);
+  }
+  if (pais._erro) $('pb-pais').innerHTML = `<div class="vazio">${esc(pais._erro)}</div>`;
+  else {
+    const nomes = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
+    const r = resultados(pais).map((x) => ({ rot: (() => { try { return nomes.of(x.dimension_values[0]); } catch { return x.dimension_values[0]; } })(), v: x.value })).sort((a, b) => b.v - a.v);
+    const tot = r.reduce((a, x) => a + x.v, 0) || 1;
+    barrasH($('pb-pais'), r.slice(0, 8), tot);
+  }
+}
+
+// ── Perfil ──────────────────────────────────────────────────────────────────
+async function carregarPerfil() {
+  try {
+    const p = await api({ acao: 'perfil' });
+    $('p-nome').textContent = '@' + (p.username || 'vistaconecte');
+    $('p-sub').textContent = `${fmt(p.followers_count)} seguidores · ${fmt(p.media_count)} posts · segue ${fmt(p.follows_count)}`;
+    if (p.profile_picture_url) $('foto').innerHTML = `<img src="${esc(p.profile_picture_url)}" alt="" referrerpolicy="no-referrer">`;
+  } catch (e) { $('p-sub').textContent = e.message; }
+}
+
+// ═════════ DIRECT (o acompanhamento de antes, sem mudança de regra) ═════════
+const conversas = new Map(); // id -> { id, user, msgs:[{loja,t,txt}], atual }
+let filtro = 'esperando', aberta = null, carregando = false;
 function dur(ms) {
   const m = Math.round(ms / 6e4);
   if (m < 60) return m + ' min';
@@ -146,15 +676,6 @@ function horaCurta(d) {
 }
 const mediana = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 
-async function api(params) {
-  const r = await fetch(API + '?' + new URLSearchParams(params), { credentials: 'same-origin' });
-  if (r.status === 401) throw new Error('Sessão vencida: recarregue o painel e entre de novo.');
-  const d = await r.json().catch(() => ({}));
-  if (d.error) throw new Error('Meta: ' + (d.error.message || 'erro'));
-  if (!r.ok || d.erro) throw new Error(d.erro || ('erro ' + r.status));
-  return d;
-}
-
 function guardar(c) {
   const outro = (c.participants?.data || []).find((p) => p.id !== CONTA) || {};
   // pede = mensagem da cliente que espera resposta: tem texto ou anexo (foto do pedido, por exemplo).
@@ -170,20 +691,20 @@ function guardar(c) {
 // Página 1 na hora; as outras (até 30 dias ou 8 páginas) em seguida, sem travar a tela.
 async function carregar(tudo) {
   if (carregando) return; carregando = true;
-  $('estado').textContent = 'atualizando…';
+  $('estado-d').textContent = 'atualizando…';
   try {
     let apos = null, pag = 0;
     do {
       const d = await api(apos ? { acao: 'conversas', apos } : { acao: 'conversas' });
       (d.data || []).forEach(guardar);
-      pag++; desenhar();
-      if (tudo) $('estado').textContent = `carregando os últimos 30 dias (${conversas.size} conversas)…`;
+      pag++; desenharDirect();
+      if (tudo) $('estado-d').textContent = `carregando os últimos 30 dias (${conversas.size} conversas)…`;
       const ultima = d.data?.length ? dt(d.data[d.data.length - 1].updated_time) : null;
       apos = tudo && d.paging?.next && ultima && Date.now() - ultima < 30 * DIA_MS && pag < 8 ? d.paging.cursors?.after : null;
     } while (apos);
-    $('estado').textContent = 'atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    $('estado-d').textContent = 'atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   } catch (e) {
-    $('estado').textContent = e.message;
+    $('estado-d').textContent = e.message;
   } finally { carregando = false; }
 }
 
@@ -249,6 +770,7 @@ function desenharNumeros() {
       const rot = new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
       return `<tr><td>${esc(rot)}</td><td>${v.clientes.size}</td><td>${v.respostas}</td><td>${m == null ? 'sem dado' : esc(dur(m))}</td></tr>`;
     }).join('') + '</table>';
+  const selo = $('selo-direct'); selo.hidden = !n.esp; selo.textContent = n.esp;
 }
 
 function desenharLista() {
@@ -267,7 +789,7 @@ function desenharLista() {
   }).join('') : `<div class="vazio">${filtro === 'esperando' && !q ? 'Ninguém esperando resposta 🎉' : 'Nenhuma conversa'}</div>`;
 }
 
-function desenhar() { desenharNumeros(); desenharLista(); }
+function desenharDirect() { desenharNumeros(); desenharLista(); }
 
 function anexoHtml(m) {
   const partes = [];
@@ -285,14 +807,14 @@ function anexoHtml(m) {
 async function abrir(id) {
   aberta = id; desenharLista();
   const c = conversas.get(id);
-  $('app').classList.add('com-chat');
+  $('direct').classList.add('com-chat');
   const esp = c ? esperando(c) : null;
   $('chat').innerHTML = `<div class="chat-topo"><button class="voltar" id="voltar">←</button><div class="av">${esc(c?.user?.[0] || '?')}</div>
     <div class="t"><div class="n">@${esc(c?.user)}</div><div class="s">${esp == null ? 'respondida' : 'esperando há ' + esc(dur(esp))}</div></div>
     <a class="acao" href="https://ig.me/m/${encodeURIComponent(c?.user || '')}" target="_blank" rel="noopener">Abrir no Instagram</a></div>
     <div class="msgs" id="msgs"><div class="vazio">carregando…</div></div>
     <div class="rodape">Pra responder, use o botão acima ou a caixa do Instagram. Pela regra da Meta, depois de 24 h sem a cliente escrever só dá pra responder com o selo de atendimento humano (até 7 dias).</div>`;
-  $('voltar').onclick = () => { $('app').classList.remove('com-chat'); };
+  $('voltar').onclick = () => { $('direct').classList.remove('com-chat'); };
   try {
     const d = await api({ acao: 'conversa', id });
     if (aberta !== id) return;
@@ -321,8 +843,14 @@ document.querySelectorAll('.filtro').forEach((b) => b.addEventListener('click', 
 }));
 $('btn-dias').addEventListener('click', () => { const el = $('dias'); el.hidden = !el.hidden; $('btn-dias').textContent = el.hidden ? 'ver dia a dia ▾' : 'esconder dia a dia ▴'; });
 
+// ── Início ──────────────────────────────────────────────────────────────────
+const inicial = location.hash.replace('#', '');
+if (['posts', 'coments', 'direct', 'publico'].includes(inicial)) mostrar(inicial);
+carregarPerfil();
+carregarGeral();
+carregarPosts(false);
 carregar(true);
-// Atualiza a 1ª página a cada 2 min, só com a tela visível (a Meta limita chamadas por hora).
+// Direct: 1ª página a cada 2 min, só com a tela visível (a Meta limita chamadas por hora).
 setInterval(() => { if (document.visibilityState === 'visible') carregar(false); }, 120000);
 </script>
 </body>

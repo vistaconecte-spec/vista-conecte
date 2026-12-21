@@ -7,6 +7,14 @@
  * GET ?acao=conversas[&apos=<cursor>]   uma página (50) de conversas, cada uma com as 20 últimas mensagens
  * GET ?acao=conversa&id=<conversa>       até 60 mensagens de uma conversa, com anexos
  *
+ * Painel (aba INSTAGRAM, 21/12/2026: "mais gráficos, engajamento, comentários, seguidores"):
+ * GET ?acao=perfil                                    seguidores, posts, foto
+ * GET ?acao=metricas&desde=<unix>&ate=<unix>          alcance, visitas, interações... (total do período, até 30 dias)
+ * GET ?acao=seguir&desde=<unix>&ate=<unix>            começaram x deixaram de seguir no período
+ * GET ?acao=serie&metrica=reach|follower_count&desde&ate   dia a dia (follower_count: só os últimos 30 dias)
+ * GET ?acao=posts[&apos=<cursor>]                     25 posts com números e os comentários (com respostas)
+ * GET ?acao=publico&por=city|country|age,gender       quem são os seguidores
+ *
  * A resposta é o JSON da Graph API repassado quase cru: parsear ~150 KB aqui estoura o limite de CPU
  * da Cloudflare (10 ms, erro 1102). Quem monta lista e números é a tela (/instagram.html).
  * O token da página vai na URL da Graph e volta dentro de paging.next: é apagado antes de sair.
@@ -17,6 +25,21 @@ const G = 'https://graph.facebook.com/v21.0';
 const PAGINA_PADRAO = '112014130183134'; // página Facebook "Conecte", ligada ao @vistaconecte
 const CURSOR = /^[A-Za-z0-9_\-=]{1,600}$/;
 const ID_CONVERSA = /^[A-Za-z0-9_\-=]{10,300}$/;
+const CONTA_PADRAO = '17841401305815035'; // @vistaconecte
+const UNIX = /^\d{10}$/;
+const METRICAS = 'reach,profile_views,accounts_engaged,total_interactions,likes,comments,shares,saves,replies,website_clicks';
+const SERIES = new Set(['reach', 'follower_count']);
+const PUBLICO = new Set(['city', 'country', 'age,gender']);
+const CAMPOS_POST = 'caption,media_type,media_product_type,timestamp,permalink,thumbnail_url,media_url,like_count,comments_count,'
+  + 'insights.metric(reach,saved,shares,total_interactions,views),'
+  + 'comments.limit(50){id,text,username,timestamp,replies.limit(10){username,timestamp}}';
+
+// Período da Graph: desde < ate, no máximo 30 dias (limite da própria Meta nos insights).
+function periodo(q) {
+  const d = q.get('desde') || '', a = q.get('ate') || '';
+  if (!UNIX.test(d) || !UNIX.test(a) || +a <= +d || +a - +d > 30 * 86400 + 3600) return null;
+  return `&since=${d}&until=${a}`;
+}
 
 let cache = { token: null, ate: 0 };
 
@@ -59,6 +82,32 @@ export async function onRequestGet({ request, env }) {
       if (!ID_CONVERSA.test(id)) return json({ erro: 'id inválido' }, 400);
       const campos = 'participants,messages.limit(60){from,message,created_time,attachments{mime_type,name,image_data,video_data,file_url},story,shares{link}}';
       return repassar(`${G}/${encodeURIComponent(id)}?fields=${encodeURIComponent(campos)}&access_token=${pt}`);
+    }
+    const conta = env.IG_USER_ID || CONTA_PADRAO;
+    if (acao === 'perfil') {
+      return repassar(`${G}/${conta}?fields=username,name,followers_count,follows_count,media_count,profile_picture_url&access_token=${pt}`);
+    }
+    if (acao === 'metricas' || acao === 'seguir') {
+      const p = periodo(q);
+      if (!p) return json({ erro: 'período inválido' }, 400);
+      const m = acao === 'metricas' ? `metric=${METRICAS}` : 'metric=follows_and_unfollows&breakdown=follow_type';
+      return repassar(`${G}/${conta}/insights?${m}&period=day&metric_type=total_value${p}&access_token=${pt}`);
+    }
+    if (acao === 'serie') {
+      const p = periodo(q), metrica = q.get('metrica');
+      if (!p || !SERIES.has(metrica)) return json({ erro: 'série inválida' }, 400);
+      return repassar(`${G}/${conta}/insights?metric=${metrica}&period=day${p}&access_token=${pt}`);
+    }
+    if (acao === 'posts') {
+      const apos = q.get('apos');
+      let url = `${G}/${conta}/media?limit=25&fields=${encodeURIComponent(CAMPOS_POST)}&access_token=${pt}`;
+      if (apos && CURSOR.test(apos)) url += `&after=${encodeURIComponent(apos)}`;
+      return repassar(url);
+    }
+    if (acao === 'publico') {
+      const por = q.get('por');
+      if (!PUBLICO.has(por)) return json({ erro: 'recorte inválido' }, 400);
+      return repassar(`${G}/${conta}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=${encodeURIComponent(por)}&access_token=${pt}`);
     }
     return json({ erro: 'acao desconhecida' }, 400);
   } catch (e) {

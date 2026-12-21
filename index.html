@@ -129,7 +129,6 @@
            a tela das conversas). Só aparecem com a aba Atendimento aberta e destravada (CSS :has em index.html). -->
       <div class="topbar-atd trancado" id="topbar-atd">
         <div id="atd-pill-whats" class="atd-pill" onclick="atdShowSub('whats')"><i class="ti ti-brand-whatsapp"></i> Vi - atendimento</div>
-        <div id="atd-pill-insta" class="atd-pill" onclick="atdShowSub('insta')"><i class="ti ti-brand-instagram"></i> Instagram</div>
         <div id="atd-pill-vivendas" class="atd-pill" onclick="atdShowSub('vivendas')"><i class="ti ti-chart-bar"></i> Vendas da Vi</div>
         <div id="atd-pill-casos" class="atd-pill" onclick="atdShowSub('casos')"><i class="ti ti-message-chatbot"></i> Assistente</div>
         <button class="atd-sair" onclick="atdLock()" title="Trancar o Atendimento"><i class="ti ti-lock"></i> Sair</button>
@@ -741,6 +740,23 @@
            aqui (planilha da Loggi; etiquetas agora saem pela Frenet), porque cotação nenhuma
            enxerga a volumetria que a transportadora cobra depois de pesar o pacote.
            Mesma senha do Financeiro (fin-ok), como Atendimento e Tráfego. -->
+      <!-- INSTAGRAM (21/12/2026): painel do @vistaconecte em aba própria (antes era pílula do ATENDIMENTO).
+           A tela é a /instagram.html, que fala com /api/instagram. Mesma senha do Financeiro (fin-ok). -->
+      <div id="panel-instagram" class="tab-panel">
+        <div id="ig-gate" style="max-width:380px;margin:48px auto">
+          <div class="card" style="text-align:center;padding:30px 26px">
+            <i class="ti ti-lock" style="font-size:30px;color:var(--gold-dark)"></i>
+            <div style="font-weight:700;font-size:17px;margin:10px 0 2px">Instagram</div>
+            <div style="font-size:12px;color:var(--text-sec);margin-bottom:16px">Digite a senha para acessar</div>
+            <input type="password" id="ig-senha" placeholder="Senha" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px" onkeydown="if(event.key==='Enter')igUnlock()">
+            <div id="ig-erro" style="color:#dc2626;font-size:12px;height:16px;margin-top:6px"></div>
+            <button class="btn-primary" style="width:100%;margin-top:6px;padding:10px" onclick="igUnlock()"><i class="ti ti-lock-open"></i> Entrar</button>
+          </div>
+        </div>
+        <div id="ig-content" style="display:none">
+          <iframe id="ig-frame" title="Instagram" src="about:blank" style="width:100%;height:calc(100vh - 120px);min-height:560px;border:0;border-radius:12px;display:block;background:#fff"></iframe>
+        </div>
+      </div>
       <div id="panel-frete" class="tab-panel">
         <div id="frt-gate" style="max-width:380px;margin:48px auto">
           <div class="card" style="text-align:center;padding:30px 26px">
@@ -959,11 +975,6 @@
             <iframe id="whats-frame" title="Vi - atendimento" style="width:100%;height:calc(100vh - 118px);min-height:520px;border:0;display:block"></iframe>
           </div>
 
-          <!-- INSTAGRAM — acompanhamento do Direct do @vistaconecte (/instagram.html, 21/12/2026). Só leitura por enquanto. -->
-          <div id="atd-sub-insta" style="display:none">
-            <iframe id="insta-frame" title="Instagram" style="width:100%;height:calc(100vh - 118px);min-height:520px;border:0;display:block"></iframe>
-          </div>
-
           <!-- CASOS — assistente da Marcelly (functions/_casos.js). Abre VAZIO: quem começa é ela. -->
           <div id="atd-sub-casos" style="display:none">
             <div class="card" style="padding:14px 16px">
@@ -1075,7 +1086,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026122105"></script>
+<script src="main.js?v=2026122106"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>

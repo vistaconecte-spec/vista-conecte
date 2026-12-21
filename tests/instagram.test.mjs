@@ -47,8 +47,40 @@ ok('sem token do sistema dá erro claro', (await api.onRequestGet({ request: new
 ok('rota só lê (sem POST)', typeof api.onRequestPost, 'undefined');
 ok('rota NÃO é pública', /PUBLICO = new Set\(\[[^\]]*'\/api\/instagram'/.test(mid), false);
 ok('tela sem travessão', /—/.test(html.replace(/<!--[\s\S]*?-->/g, '')), false);
-ok('pílula Instagram no ATENDIMENTO', index.includes(`atdShowSub('insta')`) && index.includes('id="insta-frame"'), true);
-ok('atdShowSub abre o iframe', mainJs.includes("'whats', 'insta']") && mainJs.includes("'/instagram.html?embed=1"), true);
+// 21/12/2026: o Instagram saiu do ATENDIMENTO e virou aba própria (INSTAGRAM no menu lateral).
+ok('pílula antiga saiu do ATENDIMENTO', index.includes(`atdShowSub('insta')`) || index.includes('id="insta-frame"'), false);
+ok('aba INSTAGRAM no menu', mainJs.includes('abrirInstagram(igItem)') && index.includes('id="panel-instagram"') && index.includes('id="ig-frame"'), true);
+ok('aba abre a tela e volta no F5', mainJs.includes("'/instagram.html?embed=1") && mainJs.includes("instagram: '__instagram__'"), true);
+ok('aba pede a senha da dona', index.includes('igUnlock()') && /async function igUnlock[\s\S]{0,200}=== 'dona'/.test(mainJs), true);
+
+// Painel: ações novas só aceitam o que é esperado
+const chama = async (qs) => (await api.onRequestGet({ request: new Request('https://x/api/instagram?' + qs), env })).status;
+const agora = Math.floor(Date.now() / 1000);
+ok('métricas com período válido', await chama(`acao=metricas&desde=${agora - 7 * 86400}&ate=${agora}`), 200);
+ok('métricas com mais de 30 dias é recusada', await chama(`acao=metricas&desde=${agora - 40 * 86400}&ate=${agora}`), 400);
+ok('métricas sem período é recusada', await chama('acao=metricas'), 400);
+ok('série de métrica desconhecida é recusada', await chama(`acao=serie&metrica=impressions,x&desde=${agora - 86400}&ate=${agora}`), 400);
+ok('série de alcance aceita', await chama(`acao=serie&metrica=reach&desde=${agora - 86400}&ate=${agora}`), 200);
+ok('público só nos recortes conhecidos', [await chama('acao=publico&por=city'), await chama('acao=publico&por=email')], [200, 400]);
+ok('posts e perfil respondem', [await chama('acao=posts'), await chama('acao=perfil')], [200, 200]);
+const urlPosts = chamadas.find((u) => u.includes('/media?'));
+ok('posts pedem números e comentários com respostas', /insights\.metric/.test(decodeURIComponent(urlPosts)) && /replies/.test(decodeURIComponent(urlPosts)), true);
+
+// Vendas orgânicas: a regra que separa Instagram sem anúncio do anúncio pago
+const vendas = await import(pathToFileURL(join(raiz, 'functions', 'api', 'instagram-vendas.js')).href);
+const cl = (landing_site, referring_site = '', source_name = 'web') => vendas.classificar({ landing_site, referring_site, source_name });
+ok('link da bio', cl('/?utm_source=instagram&utm_medium=social&utm_content=link_in_bio&fbclid=x', 'https://l.instagram.com/'), 'ig_bio');
+ok('story/post sem UTM é orgânico', cl('/products/macacao-amplo?fbclid=x', 'https://instagram.com/'), 'ig_organico');
+ok('link da Vi no Direct', cl('/cart/1:1?utm_source=instagram&utm_medium=direct&utm_campaign=vi', ''), 'ig_direct');
+ok('anúncio com utm facebook é pago', cl('/products/x?utm_source=facebook&utm_content=Facebook_UA&fbclid=x', 'https://instagram.com/'), 'meta_pago');
+ok('anúncio de catálogo (IGShopping) é pago', cl('/products/x?utm_source=IGShopping&utm_content=Facebook_UA', 'https://instagram.com/'), 'meta_pago');
+ok('anúncio com nome de campanha é pago', cl('/products/x?utm_source=FB&utm_campaign=%5BABO%5D%20Vencedores%7C120242164376200033', 'https://instagram.com/'), 'meta_pago');
+ok('anúncio com ad_id é pago', cl('/products/vestido-amplo?ad_id=120239773576220033', ''), 'meta_pago');
+ok('Google', cl('/', 'https://www.google.com/'), 'google');
+ok('sem origem', cl('', ''), 'direto');
+ok('pedido manual fica em outros', cl('', '', 'shopify_draft_order'), 'outros');
+ok('vendas recusa período estranho', (await vendas.onRequestGet({ request: new Request('https://x/api/instagram-vendas?desde=1&ate=2'), env: {} })).status, 400);
+ok('vendas não é pública', /PUBLICO = new Set\(\[[^\]]*'\/api\/instagram-vendas'/.test(mid), false);
 
 console.log(`\n${total - falhas}/${total} ok`);
 if (falhas) process.exit(1);

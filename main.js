@@ -1350,6 +1350,14 @@ function buildSidebar() {
   trfItem.onclick = () => abrirTrafego(trfItem);
   nav.appendChild(trfItem);
 
+  // Botão Instagram: painel do @vistaconecte (seguidores, alcance, posts, comentários, Direct e público).
+  // Saiu de dentro do ATENDIMENTO em 21/12/2026 a pedido da Bárbara. Mesma senha do Financeiro.
+  const igItem = document.createElement('div');
+  igItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__instagram__' ? ' active' : '');
+  igItem.innerHTML = '<i class="ti ti-brand-instagram"></i> INSTAGRAM';
+  igItem.onclick = () => abrirInstagram(igItem);
+  nav.appendChild(igItem);
+
   // Botão Notas fiscais: emissão automática pelo Bling (mesma senha do Financeiro)
   const nfeItem = document.createElement('div');
   nfeItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__notas__' ? ' active' : '');
@@ -1669,7 +1677,7 @@ function trafCarregarFrame() {
 function abrirTrafego(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -1707,6 +1715,54 @@ function trafLock() {
   document.getElementById('traf-content').style.display = 'none';
 }
 
+// ── Instagram: painel do @vistaconecte (mesma senha do Financeiro) ──────────────
+// A tela é a /instagram.html (iframe), a mesma que abre fora do painel. Ela fala com /api/instagram.
+const IG_FRAME_SRC = '/instagram.html?embed=1&v=2026122102';
+function igCarregarFrame() {
+  const f = document.getElementById('ig-frame');
+  if (f && !(f.getAttribute('src') || '').includes('instagram.html')) f.setAttribute('src', IG_FRAME_SRC);
+}
+function abrirInstagram(item) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (item) item.classList.add('active');
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+    clearTimeout(saveTimer); salvarModelo();
+  }
+  estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
+  modeloAtual = '__instagram__';
+  location.hash = 'instagram';
+  document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">INSTAGRAM</span>';
+  document.getElementById('model-sub').textContent = '';
+  document.getElementById('topbar-actions').style.display = 'none';
+  document.getElementById('tabs-modelo').style.display = 'none';
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-instagram').classList.add('active');
+  document.body.classList.remove('precos-mode');
+  const ok = sessionStorage.getItem('fin-ok') === '1';
+  document.getElementById('ig-gate').style.display = ok ? 'none' : '';
+  document.getElementById('ig-content').style.display = ok ? '' : 'none';
+  if (ok) igCarregarFrame(); else setTimeout(() => document.getElementById('ig-senha')?.focus(), 60);
+  closeSidebar();
+}
+async function igUnlock() {
+  const v = document.getElementById('ig-senha').value;
+  if (await conferirSenha(v) === 'dona') {
+    sessionStorage.setItem('fin-ok', '1');
+    document.getElementById('ig-erro').textContent = '';
+    document.getElementById('ig-senha').value = '';
+    document.getElementById('ig-gate').style.display = 'none';
+    document.getElementById('ig-content').style.display = '';
+    igCarregarFrame();
+  } else {
+    document.getElementById('ig-erro').textContent = 'Senha incorreta';
+  }
+}
+function igLock() {
+  sessionStorage.removeItem('fin-ok');
+  document.getElementById('ig-gate').style.display = '';
+  document.getElementById('ig-content').style.display = 'none';
+}
+
 // ── Notas fiscais: resumo da emissão automática pelo Bling (mesma senha do Financeiro) ──
 // A emissão roda sozinha no GitHub (9h e 14h, seg-sex); aqui só se vê o que saiu e o que
 // ficou de fora. A página é a /notas.html, a mesma que abre fora do painel.
@@ -1717,7 +1773,7 @@ function notasCarregarFrame(recarregar) {
 function abrirNotas(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2455,7 +2511,7 @@ function devEstornoFeito(ids) {
 function abrirTrocas(item, secao) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2501,7 +2557,7 @@ const ATD_SUB_INICIAL = 'whats';
 function abrirAtendimento(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2547,7 +2603,7 @@ function atdLock() {
 function abrirFrete(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2589,7 +2645,7 @@ function frtLock() {
 function atdShowSub(sub) {
   if (sub === 'retorno') { abrirTrocas(null); return; } // a troca mora na aba TROCAS desde 19/10/2026
   if (sub === 'estorno') { abrirTrocas(null, 'dev'); return; } // a devolução também, desde 20/10/2026
-  ['vivendas', 'casos', 'whats', 'insta'].forEach(s => { // pílula Vendas (comissão da Marcelly) saiu em 21/12/2026: ela saiu da loja
+  ['vivendas', 'casos', 'whats'].forEach(s => { // pílula Vendas (comissão da Marcelly) saiu em 21/12/2026: ela saiu da loja
     const el = document.getElementById('atd-sub-' + s);
     if (el) el.style.display = (s === sub) ? '' : 'none';
     const pill = document.getElementById('atd-pill-' + s);
@@ -2597,13 +2653,9 @@ function atdShowSub(sub) {
   });
   // Nas conversas o topo diz VI - ATENDIMENTO (pedido da Bárbara em 21/10/2026: o título saiu de dentro da lista)
   const titulo = document.querySelector('#model-title span');
-  if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : sub === 'insta' ? 'INSTAGRAM' : 'ATENDIMENTO';
+  if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : 'ATENDIMENTO';
   if (sub === 'vivendas') vvCarregar();
   else if (sub === 'casos') csAbrir();
-  else if (sub === 'insta') {
-    const f = document.getElementById('insta-frame');
-    if (f && !f.getAttribute('src')) f.setAttribute('src', '/instagram.html?embed=1&v=2026122101');
-  }
   else if (sub === 'whats') {
     // Caixa do WhatsApp oficial (/whatsapp.html). Carrega uma vez só; depois ela se atualiza
     // sozinha, e para de buscar enquanto a pílula está escondida.
@@ -4985,7 +5037,7 @@ function flxPopularMeses() {
 function abrirFluxo(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -17700,7 +17752,7 @@ function iniciarApp() {
   _appIniciado = true;
 
 const _hashKey = location.hash.replace('#', '');
-const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
+const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', instagram: '__instagram__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
 modeloAtual = _ESPECIAIS[_hashKey] || ((_hashKey && MODELOS[_hashKey]) ? _hashKey : '__dashboard__');
 // Perfis de oficina não escolhem tela: entram direto na aba deles e ficam nela
 if (ehPerfilCorte())     modeloAtual = '__corte__';
@@ -17722,6 +17774,8 @@ if (modeloAtual === '__confeccao__') {
   abrirFinanceiro(null); // restaura a aba Financeiro após F5
 } else if (modeloAtual === '__trafego__') {
   abrirTrafego(null); // restaura a aba Tráfego após F5
+} else if (modeloAtual === '__instagram__') {
+  abrirInstagram(null); // restaura a aba Instagram após F5
 } else if (modeloAtual === '__notas__') {
   abrirNotas(null); // restaura a aba Notas fiscais após F5
 } else if (modeloAtual === '__fluxo__') {
