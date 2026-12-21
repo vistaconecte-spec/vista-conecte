@@ -63,6 +63,12 @@ console.log('\n1) Prazos');
   ok('7º dia acaba 23:59 de Brasília', T.prazos(entregue, new Date('2026-10-18T03:00:00Z')).pode_devolver, false);
   ok('pedido não enviado não abre prazo', T.prazos(pedido({ fulfillments: [] })).enviado, false);
   ok('envio cancelado não conta', T.prazos(pedido({ fulfillments: [{ createdAt: enviadoEm, status: 'CANCELLED' }] })).enviado, false);
+  // Karine #9251 (21/12/2026): viajou, a equipe combinou esperar; a tag abre só a troca depois dos 30 dias
+  const est = T.prazos(pedido({ tags: ['Prazo-Troca-Estendido'] }), dias(60));
+  ok('tag prazo-troca-estendido: troca sim, crédito e dinheiro não', [est.pode_trocar, est.pode_devolver, est.so_troca], [true, false, true]);
+  ok('tag dentro dos 30 dias não muda nada', T.prazos(pedido({ tags: ['prazo-troca-estendido'] }), dias(5)).so_troca, undefined);
+  const pubEst = T.pedidoPublico(pedido({ tags: ['prazo-troca-estendido'] }), [], dias(60));
+  ok('com a tag, crédito é recusado', !!T.validarSolicitacao(pubEst, [{ line_id: pubEst.itens[0].id, tipo: 'credito', motivo: T.MOTIVOS[0], qtd: 1 }]).erro, true);
 }
 
 console.log('\n2) O que a página vê do pedido');

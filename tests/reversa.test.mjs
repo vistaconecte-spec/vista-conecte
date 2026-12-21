@@ -80,7 +80,8 @@ console.log('\n3) Status vindo do robô');
   };
   const L = lab(mem);
   const c = L.revStatus('retorno', { id: 'r1', pedido: '#9250' });
-  ok('no carrinho: falta pagar, sem botão', [/falta pagar/.test(c.txt), c.pode], [true, false]);
+  // 21/12/2026: o card não manda mais pro carrinho (o Pix tira a etiqueta de lá); diz que o robô paga ou manda o Pix
+  ok('no carrinho: esperando o robô pagar, sem botão', [/esperando o robô pagar/.test(c.txt), /no carrinho/.test(c.txt), c.pode], [true, false, false]);
   const e = L.revStatus('estorno', { id: 'e2', pecas: 'x — pedido #9' });
   ok('erro mais novo que o pedido: mostra e libera de novo', [e.txt, e.pode], ['robô: não achei a etiqueta', true]);
   ok('na fila', L.revStatus('retorno', { id: 'r9', pedido: '#9' }).pode, true);

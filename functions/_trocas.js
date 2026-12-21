@@ -62,11 +62,21 @@ function fimDoDia(d) {
   return x;
 }
 
+// Tag na Shopify que abre a troca depois dos 30 dias (Bárbara, 21/12/2026, Karine #9251: viajou, a equipe
+// combinou de esperar ela voltar). Só troca: crédito e dinheiro de volta continuam no prazo normal.
+export const TAG_PRAZO_ESTENDIDO = 'prazo-troca-estendido';
+
 export function prazos(order, agora = new Date()) {
   const rec = dataRecebimento(order);
   if (!rec) return { enviado: false, pode_trocar: false, pode_devolver: false };
   const trocaAte = fimDoDia(new Date(rec.em.getTime() + PRAZO_TROCA_DIAS * DIA));
   const devolucaoAte = fimDoDia(new Date(rec.em.getTime() + PRAZO_DEVOLUCAO_DIAS * DIA));
+  const estendido = (order.tags || []).map(t => String(t).trim().toLowerCase()).includes(TAG_PRAZO_ESTENDIDO);
+  if (estendido && agora > trocaAte) return {
+    enviado: true, recebido_em: rec.em.toISOString(), recebimento_estimado: rec.estimada,
+    troca_ate: trocaAte.toISOString(), devolucao_ate: devolucaoAte.toISOString(),
+    pode_trocar: true, pode_devolver: false, so_troca: true,
+  };
   return {
     enviado: true,
     recebido_em: rec.em.toISOString(),
@@ -212,6 +222,7 @@ export function validarSolicitacao(pub, pedidos) {
     usado[it.id] = (usado[it.id] || 0) + qtd;
     if (qtd < 1 || usado[it.id] > it.qtd_disponivel) return { erro: `${it.titulo} já foi solicitada ou a quantidade passou do que veio no pedido.` };
     if (tipo === 'devolucao' && !pub.pode_devolver) return { erro: 'O prazo de 7 dias para dinheiro de volta já passou. Você ainda pode trocar ou ficar com crédito na loja.' };
+    if (tipo === 'credito' && pub.so_troca) return { erro: 'Para este pedido a gente consegue fazer a troca da peça. Escolha o tamanho ou a cor nova.' };
     if (tipo !== 'devolucao' && !pub.pode_trocar) return { erro: 'O prazo de 30 dias para troca já passou. Fale com a gente pelo WhatsApp.' };
     const motivo = MOTIVOS.includes(s.motivo) ? s.motivo : null;
     if (!motivo) return { erro: `Conta pra gente o motivo da troca de ${it.titulo}.` };

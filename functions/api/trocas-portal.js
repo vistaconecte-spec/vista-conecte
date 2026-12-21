@@ -42,7 +42,7 @@ export function chaveConfere(order, chave) {
 const QUERY = `query($q: String!) {
   orders(first: 1, query: $q) {
     nodes {
-      name email cancelledAt
+      name email cancelledAt tags
       customer { firstName }
       shippingAddress { firstName name zip }
       billingAddress { zip }

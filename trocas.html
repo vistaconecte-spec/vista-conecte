@@ -233,7 +233,8 @@
       $('prazo').innerHTML = 'O prazo de 30 dias para troca deste pedido terminou em <b>' + dia(d.troca_ate) + '</b>. Fale com a gente pelo WhatsApp que a gente vê o que dá para fazer.';
       $('lista-pecas').innerHTML = ''; btn.hidden = true; return;
     }
-    $('prazo').innerHTML = 'Você pode trocar ou pedir crédito até <b>' + dia(d.troca_ate) + '</b>.' +
+    $('prazo').innerHTML = (d.so_troca ? 'Você pode trocar as peças deste pedido pelo mesmo modelo, em outro tamanho ou cor.'
+      : 'Você pode trocar ou pedir crédito até <b>' + dia(d.troca_ate) + '</b>.') +
       '<br>Marque as peças que vão voltar:';
     var motivos = (d.motivos || []).map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('');
     $('lista-pecas').innerHTML = d.itens.map(function (it, i) {
@@ -258,7 +259,7 @@
           '<label class="escolha' + (semTroca ? ' off' : '') + '"><input type="radio" name="t' + i + '" value="troca"' + (semTroca ? ' disabled' : '') + '><div><b>Trocar pelo mesmo modelo, em outro tamanho ou cor</b><span>' + (semTroca ? 'Este modelo não tem outra opção para troca.' : 'Mandamos a peça nova assim que a sua chegar.') + '</span></div></label>' +
           '<div class="sub-op" id="s' + i + '" hidden><select id="v' + i + '"><option value="">Escolha o novo tamanho e cor</option>' + opcoesTroca + '</select>' +
             '<p class="aviso-cor" id="ac' + i + '" hidden style="margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-size:14px"></p></div>' +
-          '<label class="escolha"><input type="radio" name="t' + i + '" value="credito"><div><b>Crédito para escolher outra peça da loja</b><span>' + brl(it.valor_unit) + ' por peça de saldo na sua conta, válido por 90 dias. Dá para usar em uma ou mais compras até acabar.</span></div></label>' +
+          (d.so_troca ? '' : '<label class="escolha"><input type="radio" name="t' + i + '" value="credito"><div><b>Crédito para escolher outra peça da loja</b><span>' + brl(it.valor_unit) + ' por peça de saldo na sua conta, válido por 90 dias. Dá para usar em uma ou mais compras até acabar.</span></div></label>') +
           '<div class="grupo" style="margin-top:12px"><label class="campo" for="m' + i + '">Motivo</label><select id="m' + i + '"><option value="">Escolha o motivo</option>' + motivos + '</select></div>' +
           '<div class="grupo"><label class="campo" for="ob' + i + '">Quer contar mais alguma coisa? (opcional)</label><textarea id="ob' + i + '" maxlength="300" placeholder="Ex.: ficou curta no comprimento"></textarea></div>' +
         '</div></div>';
