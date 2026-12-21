@@ -2589,7 +2589,7 @@ function frtLock() {
 function atdShowSub(sub) {
   if (sub === 'retorno') { abrirTrocas(null); return; } // a troca mora na aba TROCAS desde 19/10/2026
   if (sub === 'estorno') { abrirTrocas(null, 'dev'); return; } // a devolução também, desde 20/10/2026
-  ['vendas', 'vivendas', 'casos', 'whats', 'insta'].forEach(s => {
+  ['vivendas', 'casos', 'whats', 'insta'].forEach(s => { // pílula Vendas (comissão da Marcelly) saiu em 21/12/2026: ela saiu da loja
     const el = document.getElementById('atd-sub-' + s);
     if (el) el.style.display = (s === sub) ? '' : 'none';
     const pill = document.getElementById('atd-pill-' + s);
@@ -2598,8 +2598,7 @@ function atdShowSub(sub) {
   // Nas conversas o topo diz VI - ATENDIMENTO (pedido da Bárbara em 21/10/2026: o título saiu de dentro da lista)
   const titulo = document.querySelector('#model-title span');
   if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : sub === 'insta' ? 'INSTAGRAM' : 'ATENDIMENTO';
-  if (sub === 'vendas') vndCarregar();
-  else if (sub === 'vivendas') vvCarregar();
+  if (sub === 'vivendas') vvCarregar();
   else if (sub === 'casos') csAbrir();
   else if (sub === 'insta') {
     const f = document.getElementById('insta-frame');
@@ -3635,13 +3634,19 @@ function vvRender() {
     card('Conversou e comprou', fmtBRL(s.outras.total), `${s.outras.n} no site ou com a equipe, depois de falar com ela`) +
     card('Compraram', s.conversao + '%', `de ${s.conversas} conversas de venda`) +
     card('Ainda não compraram', fmtBRL(s.abertas.total), `${s.abertas.n} ${s.abertas.n === 1 ? 'cliente' : 'clientes'}`);
-  const max = Math.max(1, ...s.objecoes.map(o => o.perdidas));
-  document.getElementById('vv-objecoes').innerHTML = s.objecoes.filter(o => o.perdidas).map(o => {
+  // Motivos (21/12/2026, Bárbara achou confuso): colunas separadas, "Não compraram" (barra, valor parado, clique abre a lista)
+  // e "Compraram mesmo assim" (citaram o motivo e fecharam o pedido).
+  const objs = s.objecoes.filter(o => o.perdidas || o.compraram);
+  const max = Math.max(1, ...objs.map(o => o.perdidas));
+  document.getElementById('vv-objecoes').innerHTML = objs.length ? `<div class="vv-obj vv-obj-cab"><span>Motivo citado</span><span>Não compraram</span><span class="vv-num">Valor parado</span><span class="vv-num">Compraram mesmo assim</span></div>` + objs.map(o => {
     const on = vvFiltro.obj === o.objecao;
-    return `<button class="vv-obj" aria-pressed="${on}" onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver essas clientes" aria-label="${csEsc(VV_OBJ[o.objecao] || o.objecao)}, ${o.perdidas}">
-      <span style="font-weight:600">${csEsc(VV_OBJ[o.objecao] || o.objecao)}</span><span class="vv-barra"><i style="width:${o.perdidas / max * 100}%"></i></span>
-      <span class="vv-num"><b>${o.perdidas}</b> · ${fmtBRL(o.valor)}${o.compraram ? ` · ${o.compraram} ${o.compraram === 1 ? 'comprou' : 'compraram'} mesmo assim` : ''}</span></button>`;
-  }).join('') || '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente parada nesse período.</div>';
+    const nome = csEsc(VV_OBJ[o.objecao] || o.objecao);
+    return `<button class="vv-obj" aria-pressed="${on}" ${o.perdidas ? `onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver quem não comprou por esse motivo"` : 'disabled'} aria-label="${nome}: ${o.perdidas} não compraram, ${o.compraram || 0} compraram mesmo assim">
+      <span style="font-weight:600">${nome}</span>
+      <span class="vv-naocomp"><b>${o.perdidas}</b><span class="vv-barra"><i style="width:${o.perdidas / max * 100}%"></i></span></span>
+      <span class="vv-num">${o.perdidas ? fmtBRL(o.valor) : '-'}</span>
+      <span class="vv-num vv-comp">${o.compraram || 0}</span></button>`;
+  }).join('') : '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente citou motivo nesse período.</div>';
   const f = vvFiltro;
   const bot = (q, t) => `<button aria-pressed="${f.quem === q && !f.obj}" onclick="vvFiltrar('${q}')">${t}</button>`;
   document.getElementById('vv-filtros').innerHTML = bot('abertas', 'Não compraram') + bot('vi', 'Vendas da Vi') + bot('compraram', 'Todas que compraram') +

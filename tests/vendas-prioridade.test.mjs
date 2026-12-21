@@ -68,10 +68,11 @@ console.log('\n2) A leitura da Shopify segue a paginacao e usa updated_at_min');
 }
 
 console.log('\n3) A tela VENDAS existe e e so leitura');
-ok('pill Vendas ao lado das outras', /atd-pill-vendas[\s\S]{0,80}atdShowSub\('vendas'\)/.test(html), true);
+// 21/12/2026: a Marcelly saiu e a pílula Vendas (comissão dela) foi tirada do ATENDIMENTO. As funções vnd* seguem no main.js.
+ok('pill Vendas saiu do ATENDIMENTO', /atd-pill-vendas/.test(html), false);
 // 'retorno' saiu da lista em 19/10/2026 e 'estorno' em 20/10/2026: troca e devolução ganharam a aba TROCAS E DEVOLUÇÕES
-ok('atdShowSub conhece vendas', /\[('kanban', )?('sac', )?('retorno', )?('estorno', )?'vendas'(, '[a-z]+')*\]/.test(main), true);
-ok('abrir a aba busca na Shopify', /(else )?if \(sub === 'vendas'\) vndCarregar\(\);/.test(main), true);
+ok('atdShowSub não abre mais vendas', /\['vendas'/.test(main), false);
+ok('nada chama a aba que saiu', /sub === 'vendas'/.test(main), false);
 ok('a aba le /api/shopify-rascunhos', /fetch\(`\/api\/shopify-rascunhos\?desde=\$\{desde\}&ate=\$\{ate\}`/.test(main), true);
 {
   const ini = main.indexOf('function vndPeriodo'), fim = main.indexOf('function retGetConfig');
@@ -81,7 +82,7 @@ ok('a nota explica as trocas de R$ 0 ocultas', /nao entra|não entra/.test(main)
 
 console.log('\n3b) Comissao da Marcelly: 5% do total, calculada no sistema');
 ok('a taxa e 5%', /const VND_COMISSAO = 0\.05;/.test(main), true);
-ok('a metrica existe na tela', /id="vnd-comissao"/.test(html), true);
+ok('a métrica da comissão saiu da tela', /id="vnd-comissao"/.test(html), false);
 {
   // 01/10/2026: setembro pagou comissao sobre links que a cliente nunca pagou
   const drafts = [

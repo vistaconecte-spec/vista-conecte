@@ -130,7 +130,6 @@
       <div class="topbar-atd trancado" id="topbar-atd">
         <div id="atd-pill-whats" class="atd-pill" onclick="atdShowSub('whats')"><i class="ti ti-brand-whatsapp"></i> Vi - atendimento</div>
         <div id="atd-pill-insta" class="atd-pill" onclick="atdShowSub('insta')"><i class="ti ti-brand-instagram"></i> Instagram</div>
-        <div id="atd-pill-vendas" class="atd-pill" onclick="atdShowSub('vendas')"><i class="ti ti-cash"></i> Vendas</div>
         <div id="atd-pill-vivendas" class="atd-pill" onclick="atdShowSub('vivendas')"><i class="ti ti-chart-bar"></i> Vendas da Vi</div>
         <div id="atd-pill-casos" class="atd-pill" onclick="atdShowSub('casos')"><i class="ti ti-message-chatbot"></i> Assistente</div>
         <button class="atd-sair" onclick="atdLock()" title="Trancar o Atendimento"><i class="ti ti-lock"></i> Sair</button>
@@ -994,12 +993,17 @@
               .vv-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:12px; }
               .vv-cards .metric { display:block; }
               .vv-cards .vv-sub { font-size:11px; color:var(--text-sec); margin-top:5px; }
-              .vv-obj { display:grid; grid-template-columns:170px 1fr 270px; gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
+              .vv-obj { display:grid; grid-template-columns:170px 1fr 120px 150px; gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
               .vv-obj:hover, .vv-obj[aria-pressed="true"] { background:rgba(124,58,237,.08); }
               .vv-barra { height:10px; border-radius:5px; background:rgba(60,50,90,.07); overflow:hidden; }
               .vv-barra i { display:block; height:100%; border-radius:5px; background:#7C3AED; }
               .vv-num { font-variant-numeric:tabular-nums; text-align:right; color:var(--text-sec); }
               .vv-num b { color:var(--text); }
+              .vv-obj-cab { cursor:default; font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-ter); padding-bottom:2px; }
+              .vv-obj-cab:hover { background:transparent; }
+              .vv-obj[disabled] { cursor:default; }
+              .vv-naocomp { display:grid; grid-template-columns:34px 1fr; gap:8px; align-items:center; font-variant-numeric:tabular-nums; }
+              .vv-comp { color:#15803d; font-weight:600; }
               .vv-filtros { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
               .vv-filtros button { border:1px solid var(--border); background:transparent; border-radius:999px; padding:5px 12px; font:inherit; font-size:11px; font-weight:600; color:var(--text-sec); cursor:pointer; }
               .vv-filtros button[aria-pressed="true"] { background:#1E1B2B; color:#fff; }
@@ -1008,7 +1012,7 @@
               .vv-linha .vv-frase { font-style:italic; color:var(--text); }
               .vv-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(124,58,237,.1); color:#5B21B6; margin-right:4px; }
               .vv-tag.ok { background:rgba(21,128,61,.12); color:#15803d; }
-              @media (max-width:640px) { .vv-obj { grid-template-columns:auto 1fr; } .vv-barra { grid-column:1 / -1; grid-row:2; } }
+              @media (max-width:640px) { .vv-obj { grid-template-columns:1fr 1.3fr 80px 70px; gap:6px; font-size:11px; } .vv-naocomp { grid-template-columns:26px 1fr; } }
             </style>
             <div class="card">
               <div class="card-header">
@@ -1023,7 +1027,7 @@
               <div style="font-size:11px;color:var(--text-sec)">Conta desde 03/12/2026, quando a Vi começou a vender. Conversa nova aparece aqui uns 30 minutos depois que a cliente para de escrever.</div>
             </div>
             <div class="card">
-              <div class="card-header"><div class="card-title"><i class="ti ti-hand-stop"></i> Por que não compraram</div></div>
+              <div class="card-header"><div class="card-title"><i class="ti ti-hand-stop"></i> Motivos que as clientes citaram</div></div>
               <div id="vv-objecoes"></div>
             </div>
             <div class="card">
@@ -1032,39 +1036,6 @@
             </div>
           </div>
 
-          <div id="atd-sub-vendas" style="display:none">
-            <div class="card">
-              <div class="card-header">
-                <div class="card-title"><i class="ti ti-cash"></i> Vendas pelo WhatsApp (pedidos em rascunho)</div>
-                <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-sec)">
-                  <input type="month" id="vnd-mes" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:6px" onchange="vndCarregar()">
-                  <button class="btn-outline" style="font-size:10px;padding:3px 8px" onclick="vndCarregar()"><i class="ti ti-refresh"></i> Atualizar</button>
-                  <span id="vnd-status"></span>
-                </div>
-              </div>
-              <div style="display:flex;gap:18px;flex-wrap:wrap;margin:2px 0 12px">
-                <div class="metric"><div class="label">VENDAS PAGAS</div><div class="val val-escuro" id="vnd-qtd">0</div></div>
-                <div class="metric"><div class="label">TOTAL PAGO</div><div class="val val-escuro" id="vnd-total">R$ 0,00</div></div>
-                <div class="metric"><div class="label">TICKET MÉDIO</div><div class="val" id="vnd-medio">R$ 0,00</div></div>
-                <div class="metric"><div class="label">NÃO PAGAS</div><div class="val" id="vnd-abertos">0</div></div>
-                <div class="metric" style="border-left:3px solid #15803d;padding-left:12px"><div class="label">COMISSÃO MARCELLY (5%)</div><div class="val val-escuro" id="vnd-comissao" style="color:#15803d">R$ 0,00</div></div>
-              </div>
-              <div id="vnd-nota" style="font-size:11px;color:var(--text-ter);margin-bottom:8px"></div>
-              <div style="overflow-x:auto">
-              <table style="width:100%;font-size:12px;min-width:820px">
-                <thead><tr style="color:var(--text-ter);font-size:11px;text-transform:uppercase">
-                  <th style="text-align:left;padding:4px">Data</th>
-                  <th style="text-align:left;padding:4px">Rascunho</th>
-                  <th style="text-align:left;padding:4px">Cliente</th>
-                  <th style="text-align:left;padding:4px">Itens</th>
-                  <th style="text-align:right;padding:4px">Valor</th>
-                  <th style="text-align:left;padding:4px">Situação</th>
-                </tr></thead>
-                <tbody id="vnd-tbody"></tbody>
-              </table>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -1104,7 +1075,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026122104"></script>
+<script src="main.js?v=2026122105"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>

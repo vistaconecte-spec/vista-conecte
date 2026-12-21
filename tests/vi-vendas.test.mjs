@@ -30,7 +30,7 @@ ok('sem motivo e sumiu são a mesma linha', r.objecoes.find(o => o.objecao === '
 ok('quem comprou mesmo com objeção não conta como perda', r.objecoes.find(o => o.objecao === 'prazo'), { objecao: 'prazo', perdidas: 1, valor: 155, compraram: 1 });
 ok('quem comprou não entra em não disse o motivo', resumir([{ tipo: 'venda', pedido: '#9', origem: 'site', objecoes: ['sumiu'] }]).objecoes, []);
 ok('período vazio não quebra', resumir([]).conversao, 0);
-ok('a pílula carrega a tela', main.includes("else if (sub === 'vivendas') vvCarregar();"), true);
+ok('a pílula carrega a tela', /(else )?if \(sub === 'vivendas'\) vvCarregar\(\);/.test(main), true);
 
 console.log(`\n${total - falhas}/${total} ok`);
 if (falhas) process.exit(1);
