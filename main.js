@@ -2589,7 +2589,7 @@ function frtLock() {
 function atdShowSub(sub) {
   if (sub === 'retorno') { abrirTrocas(null); return; } // a troca mora na aba TROCAS desde 19/10/2026
   if (sub === 'estorno') { abrirTrocas(null, 'dev'); return; } // a devolução também, desde 20/10/2026
-  ['vendas', 'vivendas', 'casos', 'whats'].forEach(s => {
+  ['vendas', 'vivendas', 'casos', 'whats', 'insta'].forEach(s => {
     const el = document.getElementById('atd-sub-' + s);
     if (el) el.style.display = (s === sub) ? '' : 'none';
     const pill = document.getElementById('atd-pill-' + s);
@@ -2597,10 +2597,14 @@ function atdShowSub(sub) {
   });
   // Nas conversas o topo diz VI - ATENDIMENTO (pedido da Bárbara em 21/10/2026: o título saiu de dentro da lista)
   const titulo = document.querySelector('#model-title span');
-  if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : 'ATENDIMENTO';
+  if (titulo && modeloAtual === '__atendimento__') titulo.textContent = sub === 'whats' ? 'VI - ATENDIMENTO' : sub === 'insta' ? 'INSTAGRAM' : 'ATENDIMENTO';
   if (sub === 'vendas') vndCarregar();
   else if (sub === 'vivendas') vvCarregar();
   else if (sub === 'casos') csAbrir();
+  else if (sub === 'insta') {
+    const f = document.getElementById('insta-frame');
+    if (f && !f.getAttribute('src')) f.setAttribute('src', '/instagram.html?embed=1&v=2026122101');
+  }
   else if (sub === 'whats') {
     // Caixa do WhatsApp oficial (/whatsapp.html). Carrega uma vez só; depois ela se atualiza
     // sozinha, e para de buscar enquanto a pílula está escondida.

@@ -129,6 +129,7 @@
            a tela das conversas). Só aparecem com a aba Atendimento aberta e destravada (CSS :has em index.html). -->
       <div class="topbar-atd trancado" id="topbar-atd">
         <div id="atd-pill-whats" class="atd-pill" onclick="atdShowSub('whats')"><i class="ti ti-brand-whatsapp"></i> Vi - atendimento</div>
+        <div id="atd-pill-insta" class="atd-pill" onclick="atdShowSub('insta')"><i class="ti ti-brand-instagram"></i> Instagram</div>
         <div id="atd-pill-vendas" class="atd-pill" onclick="atdShowSub('vendas')"><i class="ti ti-cash"></i> Vendas</div>
         <div id="atd-pill-vivendas" class="atd-pill" onclick="atdShowSub('vivendas')"><i class="ti ti-chart-bar"></i> Vendas da Vi</div>
         <div id="atd-pill-casos" class="atd-pill" onclick="atdShowSub('casos')"><i class="ti ti-message-chatbot"></i> Assistente</div>
@@ -959,6 +960,11 @@
             <iframe id="whats-frame" title="Vi - atendimento" style="width:100%;height:calc(100vh - 118px);min-height:520px;border:0;display:block"></iframe>
           </div>
 
+          <!-- INSTAGRAM — acompanhamento do Direct do @vistaconecte (/instagram.html, 21/12/2026). Só leitura por enquanto. -->
+          <div id="atd-sub-insta" style="display:none">
+            <iframe id="insta-frame" title="Instagram" style="width:100%;height:calc(100vh - 118px);min-height:520px;border:0;display:block"></iframe>
+          </div>
+
           <!-- CASOS — assistente da Marcelly (functions/_casos.js). Abre VAZIO: quem começa é ela. -->
           <div id="atd-sub-casos" style="display:none">
             <div class="card" style="padding:14px 16px">
@@ -1098,7 +1104,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026122101"></script>
+<script src="main.js?v=2026122102"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>
