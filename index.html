@@ -1004,7 +1004,7 @@
               .vv-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:12px; }
               .vv-cards .metric { display:block; }
               .vv-cards .vv-sub { font-size:11px; color:var(--text-sec); margin-top:5px; }
-              .vv-obj { display:grid; grid-template-columns:170px 1fr 120px 150px; gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
+              .vv-obj { display:grid; grid-template-columns:170px 1fr 90px 110px 120px; gap:10px; align-items:center; width:100%; border:0; background:transparent; padding:7px 8px; border-radius:10px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer; }
               .vv-obj:hover, .vv-obj[aria-pressed="true"] { background:rgba(124,58,237,.08); }
               .vv-barra { height:10px; border-radius:5px; background:rgba(60,50,90,.07); overflow:hidden; }
               .vv-barra i { display:block; height:100%; border-radius:5px; background:#7C3AED; }
@@ -1015,6 +1015,12 @@
               .vv-obj[disabled] { cursor:default; }
               .vv-naocomp { display:grid; grid-template-columns:34px 1fr; gap:8px; align-items:center; font-variant-numeric:tabular-nums; }
               .vv-comp { color:#15803d; font-weight:600; }
+              .vv-perd { color:#7C3AED; font-weight:600; }
+              .vv-barra { display:flex; }
+              .vv-barra i.vv-b-comp { background:#16a34a; border-radius:5px 0 0 5px; }
+              .vv-legenda { display:flex; gap:14px; align-items:center; font-size:11px; color:var(--text-ter); padding:6px 8px 0; }
+              .vv-legenda i { display:inline-block; width:10px; height:10px; border-radius:3px; background:#7C3AED; vertical-align:-1px; margin-right:4px; }
+              .vv-legenda i.vv-b-comp { background:#16a34a; }
               .vv-filtros { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
               .vv-filtros button { border:1px solid var(--border); background:transparent; border-radius:999px; padding:5px 12px; font:inherit; font-size:11px; font-weight:600; color:var(--text-sec); cursor:pointer; }
               .vv-filtros button[aria-pressed="true"] { background:#1E1B2B; color:#fff; }
@@ -1023,7 +1029,7 @@
               .vv-linha .vv-frase { font-style:italic; color:var(--text); }
               .vv-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(124,58,237,.1); color:#5B21B6; margin-right:4px; }
               .vv-tag.ok { background:rgba(21,128,61,.12); color:#15803d; }
-              @media (max-width:640px) { .vv-obj { grid-template-columns:1fr 1.3fr 80px 70px; gap:6px; font-size:11px; } .vv-naocomp { grid-template-columns:26px 1fr; } }
+              @media (max-width:640px) { .vv-obj { grid-template-columns:1fr 1.2fr 46px 52px 78px; gap:5px; font-size:11px; } .vv-naocomp { grid-template-columns:24px 1fr; } }
             </style>
             <div class="card">
               <div class="card-header">
@@ -1086,7 +1092,7 @@
   </div>
 </div>
 <script src="data.js?v=2026111101"></script>
-<script src="main.js?v=2026122106"></script>
+<script src="main.js?v=2026122107"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" onload="initSupabase()"></script>
 </body>
 </html>

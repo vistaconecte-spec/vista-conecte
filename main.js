@@ -3686,19 +3686,20 @@ function vvRender() {
     card('Conversou e comprou', fmtBRL(s.outras.total), `${s.outras.n} no site ou com a equipe, depois de falar com ela`) +
     card('Compraram', s.conversao + '%', `de ${s.conversas} conversas de venda`) +
     card('Ainda não compraram', fmtBRL(s.abertas.total), `${s.abertas.n} ${s.abertas.n === 1 ? 'cliente' : 'clientes'}`);
-  // Motivos (21/12/2026, Bárbara achou confuso): colunas separadas, "Não compraram" (barra, valor parado, clique abre a lista)
-  // e "Compraram mesmo assim" (citaram o motivo e fecharam o pedido).
-  const objs = s.objecoes.filter(o => o.perdidas || o.compraram);
-  const max = Math.max(1, ...objs.map(o => o.perdidas));
-  document.getElementById('vv-objecoes').innerHTML = objs.length ? `<div class="vv-obj vv-obj-cab"><span>Motivo citado</span><span>Não compraram</span><span class="vv-num">Valor parado</span><span class="vv-num">Compraram mesmo assim</span></div>` + objs.map(o => {
+  // Motivos (21/12/2026, Bárbara): cada motivo mostra quantas CITARAM e divide em compraram + não compraram
+  // (somam o total), barra verde (compraram) e roxa (não compraram). Clique abre quem não comprou.
+  const objs = s.objecoes.map(o => ({ ...o, compraram: o.compraram || 0, citaram: (o.perdidas || 0) + (o.compraram || 0) })).filter(o => o.citaram);
+  const max = Math.max(1, ...objs.map(o => o.citaram));
+  document.getElementById('vv-objecoes').innerHTML = objs.length ? `<div class="vv-obj vv-obj-cab"><span>Motivo citado</span><span>Citaram</span><span class="vv-num">Compraram</span><span class="vv-num">Não compraram</span><span class="vv-num">Valor perdido</span></div>` + objs.map(o => {
     const on = vvFiltro.obj === o.objecao;
     const nome = csEsc(VV_OBJ[o.objecao] || o.objecao);
-    return `<button class="vv-obj" aria-pressed="${on}" ${o.perdidas ? `onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver quem não comprou por esse motivo"` : 'disabled'} aria-label="${nome}: ${o.perdidas} não compraram, ${o.compraram || 0} compraram mesmo assim">
+    return `<button class="vv-obj" aria-pressed="${on}" ${o.perdidas ? `onclick="vvFiltrar('abertas',${on ? 'null' : `'${csEsc(o.objecao)}'`})" title="Ver quem não comprou por esse motivo"` : 'disabled'} aria-label="${nome}: ${o.citaram} citaram, ${o.compraram} compraram, ${o.perdidas} não compraram">
       <span style="font-weight:600">${nome}</span>
-      <span class="vv-naocomp"><b>${o.perdidas}</b><span class="vv-barra"><i style="width:${o.perdidas / max * 100}%"></i></span></span>
-      <span class="vv-num">${o.perdidas ? fmtBRL(o.valor) : '-'}</span>
-      <span class="vv-num vv-comp">${o.compraram || 0}</span></button>`;
-  }).join('') : '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente citou motivo nesse período.</div>';
+      <span class="vv-naocomp"><b>${o.citaram}</b><span class="vv-barra"><i class="vv-b-comp" style="width:${o.compraram / max * 100}%"></i><i style="width:${o.perdidas / max * 100}%"></i></span></span>
+      <span class="vv-num vv-comp">${o.compraram}</span>
+      <span class="vv-num vv-perd">${o.perdidas}</span>
+      <span class="vv-num">${o.perdidas ? fmtBRL(o.valor) : '-'}</span></button>`;
+  }).join('') + `<div class="vv-legenda"><span><i class="vv-b-comp"></i> compraram</span><span><i></i> não compraram</span> Citaram = compraram + não compraram</div>` : '<div style="font-size:12px;color:var(--text-sec)">Nenhuma cliente citou motivo nesse período.</div>';
   const f = vvFiltro;
   const bot = (q, t) => `<button aria-pressed="${f.quem === q && !f.obj}" onclick="vvFiltrar('${q}')">${t}</button>`;
   document.getElementById('vv-filtros').innerHTML = bot('abertas', 'Não compraram') + bot('vi', 'Vendas da Vi') + bot('compraram', 'Todas que compraram') +
