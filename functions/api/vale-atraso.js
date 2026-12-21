@@ -77,7 +77,10 @@ export async function onRequestPost({ env, request }) {
     if (o.displayFinancialStatus !== 'PAID') return json({ erro: 'o pagamento do pedido não está confirmado' }, 422);
 
     const totalPedido = Number(o.currentTotalPriceSet?.shopMoney?.amount) || 0;
-    if (totalPedido < MINIMO_PEDIDO_ATRASO) {
+    // 21/12/2026 (Bárbara): o crédito de R$ 79 para a cliente manter o pedido sai em qualquer valor de pedido; o mínimo
+    // de R$ 300 continua só para o vale de R$ 149.
+    const credito79 = valorPedido === 79;
+    if (!credito79 && totalPedido < MINIMO_PEDIDO_ATRASO) {
       return json({ erro: `pedido de ${totalPedido.toFixed(2)} está abaixo do mínimo de R$ ${MINIMO_PEDIDO_ATRASO.toFixed(2)}: este caso continua manual`, abaixo_do_minimo: true, total_pedido: totalPedido }, 422);
     }
 
