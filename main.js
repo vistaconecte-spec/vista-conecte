@@ -11899,7 +11899,7 @@ const ETQ_SERVICOS = { auto: 'Automático', LOG_DRPOFF: 'Loggi', '03298': 'PAC',
 /** Serviços que a tela oferece: a Mandaê só aparece quando o robô avisa que ela está ligada (mandae_modo). Pura (testes). */
 function etqServicos(resultado) {
   const m = resultado && resultado.mandae_modo;
-  return Object.keys(ETQ_SERVICOS).filter(k => !k.startsWith('MDE_') || m === 'teste' || m === 'ligado');
+  return Object.keys(ETQ_SERVICOS).filter(k => !k.startsWith('MDE_') || m === 'teste' || m === 'ligado' || m === 'tudo');
 }
 const ETQ_FEITO_DIAS = 15; // etiqueta gerada há menos que isso some da lista (evita a segunda etiqueta do #9219)
 let _etqDados = {}, _etqTimer = null;
@@ -11916,6 +11916,8 @@ function etqPendentes(prontos, resultado, agora = Date.now()) {
 /** O que o "Automático" vai fazer com este pedido, em português. Pura (testes). */
 function etqExplicaAuto(d, resultado) {
   if (!d) return '';
+  // 21/12/2026: modo 'tudo' do robô = todo Automático sai pela Mandaê, mesmo o que a cliente pagou PAC/Loggi
+  if (resultado && resultado.mandae_modo === 'tudo') return 'Mandaê (modo tudo pela Mandaê ligado)';
   if (d.regra === 'mais_barato') return 'mais barato entre ' + (resultado && resultado.mandae_modo === 'ligado' ? 'Loggi, PAC e Mandaê' : 'Loggi e PAC') + ' (frete ' + (d.cobrado ? 'fixo' : 'grátis') + ')';
   return 'o que a cliente escolheu (' + (ETQ_SERVICOS[d.servico_cliente] || d.metodo || '?') + ')';
 }
