@@ -26,10 +26,10 @@ const chaveCor = (c) => String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
 function acharModelo(produto) {
   const t = String(produto || '').trim();
   const direto = findModelAndColor(t);
-  if (direto) return { modelKey: direto.modelKey, cor: direto.color || '' };
+  if (direto) return { modelKey: direto.modelKey, cor: direto.color || '', nome: direto.name };
   const alvo = chaveCor(t);
   const hit = Object.entries(PRODUCT_MAP).find(([nome]) => chaveCor(nome) === alvo);
-  return hit ? { modelKey: hit[1], cor: '' } : null;
+  return hit ? { modelKey: hit[1], cor: '', nome: hit[0] } : null;
 }
 
 /**
@@ -49,6 +49,28 @@ function sobraDasPecas(pecas, est, demanda, nTam) {
     out.push(min === Infinity ? 0 : min);
   }
   return out;
+}
+
+// Só vale cor que está à venda no site (21/12/2026: o estoque do painel tinha 1 Vestido Frente Única Curto
+// Telha, cor que o site não vende, e a Vi ofereceu ao Vinícius #3175 uma cor que ninguém consegue comprar).
+// Sem a lista do site (produto não achado ou nomes de cor que não batem com o estoque, como em conjunto
+// de cores combinadas), não filtra.
+function soCoresDoSite(pronta, coresSite) {
+  if (!coresSite || !coresSite.length) return pronta;
+  const site = new Set(coresSite.map(chaveCor));
+  return pronta.filter((x) => site.has(chaveCor(x.cor)));
+}
+
+// Cores do produto unificado no site (opção "Cor"), pelo título exato. null quando não achar.
+async function coresDoSite(env, nome) {
+  try {
+    const r = await fetch(`https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2024-04/products.json?title=${encodeURIComponent(nome)}&status=active&fields=title,options&limit=5`,
+      { headers: { 'X-Shopify-Access-Token': env.SHOPIFY_ADMIN_TOKEN }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return null;
+    const ps = ((await r.json()).products || []).filter((p) => chaveCor(p.title) === chaveCor(nome));
+    const cores = ps.flatMap((p) => (p.options || []).filter((o) => /^cor$/i.test(o.name)).flatMap((o) => o.values || []));
+    return cores.length ? cores : null;
+  } catch { return null; }
 }
 
 // Tamanho único: o estoque fica só no índice 0 e a peça serve do PP ao GG (saía como "só PP" até 09/12/2026)
@@ -101,10 +123,14 @@ export async function onRequestGet(context) {
       const tams = tamanhosProntos(sobra, TAM, TAMANHO_UNICO.includes(achado.modelKey));
       if (tams.length) pronta.push({ cor, tamanhos: tams });
     }
-    return new Response(JSON.stringify({ modelo: achado.modelKey, pronta_entrega: pronta }), { headers });
+    const site = achado.nome ? await coresDoSite(env, achado.nome) : null;
+    // Só filtra quando os nomes de cor do site batem com os do estoque (conjunto de cores combinadas não bate)
+    const coresEst = Object.keys(est[primeira.key] || {}).map(chaveCor);
+    const coresSite = site && site.some((c) => coresEst.includes(chaveCor(c))) ? site : null;
+    return new Response(JSON.stringify({ modelo: achado.modelKey, pronta_entrega: soCoresDoSite(pronta, coresSite) }), { headers });
   } catch (e) {
     return new Response(JSON.stringify({ erro: e.message }), { status: 502, headers });
   }
 }
 
-export { sobraDasPecas, acharModelo, tamanhosProntos };
+export { sobraDasPecas, acharModelo, tamanhosProntos, soCoresDoSite };
