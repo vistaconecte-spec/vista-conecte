@@ -4070,7 +4070,7 @@ function revStatus(lista, t) {
   {
     // Robô cuidando sozinho do código vencido e da reversa travada (13/11/2026): o cartão mostra o que está acontecendo
     const r0 = ((loadLocal('vc:reversas-resultado') || {}).itens || {})[lista + ':' + t.id];
-    if (r0 && r0.status === 'renovar') return { txt: 'robô: o código venceu sem postagem, cancelou a etiqueta e está gerando outro', pode: false, cor: '#b45309' };
+    if (r0 && r0.status === 'renovar') return { txt: r0.repagar ? 'robô: o Pix venceu sem pagar, cancelou a etiqueta e está pedindo a reversa de novo' : 'robô: o código venceu sem postagem, cancelou a etiqueta e está gerando outro', pode: false, cor: '#b45309' };
     if (r0 && r0.desistiu) return { txt: 'robô: ' + r0.desistiu, pode: false, cor: '#dc2626' };
     if (r0 && r0.comum && r0.travada && r0.status === 'carrinho') return { txt: 'robô: a Frenet travou a reversa, montou etiqueta comum e paga com o saldo', pode: false, cor: '#b45309' };
   }
@@ -4084,8 +4084,12 @@ function revStatus(lista, t) {
   const ped = ((loadLocal('vc:reversas-pedido') || {}).itens || []).find(x => x.id === id);
   const reais = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
   // Sem etiqueta de ida na Frenet o robô monta etiqueta comum (06/11/2026): depois de paga, o PDF vai no chat da cliente
-  if (r && r.status === 'carrinho' && r.comum) return { txt: `etiqueta comum ${r.servico || ''} ${reais(r.preco)} no carrinho da Frenet: pagar, baixar o PDF e mandar no chat da cliente`, pode: false, cor: '#b45309' };
-  if (r && r.status === 'carrinho') return { txt: `${r.servico || 'reversa'} ${reais(r.preco)} no carrinho da Frenet: falta pagar`, pode: false, cor: '#b45309' };
+  // 21/12/2026: o card dizia "no carrinho" de etiqueta que a Frenet já tinha tirado do carrinho pra prender no Pix.
+  // Agora diz onde está o pagamento: Pix mandado pra Bárbara (com a data) ou esperando o robô pagar com saldo/Pix.
+  const quando = v => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const pix = r && r.pix_em ? `Pix de ${reais(r.pix_valor)} mandado pra Bárbara em ${quando(r.pix_em)}, falta pagar (se vencer, o robô refaz sozinho)` : '';
+  if (r && r.status === 'carrinho' && r.comum) return { txt: `etiqueta comum ${r.servico || ''} ${reais(r.preco)}: ${pix || 'esperando o robô pagar com o saldo ou mandar o Pix'}; depois o PDF vai no chat da cliente`, pode: false, cor: '#b45309' };
+  if (r && r.status === 'carrinho') return { txt: `${r.servico || 'reversa'} ${reais(r.preco)}: ${pix || 'esperando o robô pagar com o saldo ou mandar o Pix pra Bárbara'}`, pode: false, cor: '#b45309' };
   // A Frenet só libera a reversa depois de registrar a entrega da ida; o robô tenta de novo a cada 30 min (28/10/2026)
   if (r && r.status === 'aguardando') return { txt: 'robô: esperando a Frenet liberar a reversa (registra a entrega primeiro), tenta de novo sozinho', pode: false, cor: '#b45309' };
   if (r && r.status === 'erro' && !(ped && String(ped.pedido_em) > String(r.em))) return { txt: 'robô: ' + r.erro, pode: true, cor: '#dc2626' };
