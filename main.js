@@ -11971,12 +11971,35 @@ const ETQ_FEITO_DIAS = 15; // etiqueta gerada há menos que isso some da lista (
 let _etqDados = {}, _etqTimer = null;
 
 /** Prontos que ainda não têm etiqueta feita pelo robô nos últimos ETQ_FEITO_DIAS. Pura (testes). */
-function etqPendentes(prontos, resultado, agora = Date.now()) {
+function etqPendentes(prontos, resultado, agora = Date.now(), ultimaRemessa = null) {
   const feitos = (resultado && resultado.feitos) || {};
+  const remessas = ultimaRemessa || etqUltimasRemessas();
   return (prontos || []).filter(p => {
     const f = feitos[p.numero];
-    return !(f && f.em && (agora - new Date(f.em).getTime()) < ETQ_FEITO_DIAS * 86400000);
+    if (!(f && f.em && (agora - new Date(f.em).getTime()) < ETQ_FEITO_DIAS * 86400000)) return true;
+    // Pedido que já mandou uma remessa e voltou com o resto (21/12/2026, liberação parcial): a etiqueta feita é da
+    // remessa que JÁ SAIU. Sem saber quando saiu (remessa de mais de 7 dias), volta para a lista e o robô confere
+    // (ele só faz a próxima se a anterior foi processada na Shopify).
+    if (!p.parcial) return false;
+    const saiu = remessas[p.numero];
+    return !saiu || Date.parse(saiu) > Date.parse(f.em);
   });
+}
+/** { '#9266': ISO da remessa mais recente } dos processados que o painel leu (últimos 7 dias). */
+function etqUltimasRemessas() {
+  const out = {};
+  for (const r of (typeof window !== 'undefined' && window._shopifyProcessados) || [])
+    if (r && r.numero && r.enviado_em && (!out[r.numero] || r.enviado_em > out[r.numero])) out[r.numero] = r.enviado_em;
+  return out;
+}
+/** Linhas da parte liberada de cada pronto com a tag: { '9266': { <id da linha>: qtd } }. Pura (testes). */
+function etqParciais(prontos, numeros) {
+  const out = {}, quero = new Set((numeros || []).map(n => String(n).replace(/\D/g, '')));
+  for (const p of prontos || []) {
+    const n = String(p.numero || '').replace(/\D/g, '');
+    if (p.linhas && Object.keys(p.linhas).length && (!numeros || quero.has(n))) out[n] = p.linhas;
+  }
+  return out;
 }
 
 /** O que o "Automático" vai fazer com este pedido, em português. Pura (testes). */
@@ -12005,7 +12028,10 @@ async function etqBuscarDados(numeros) {
   const dados = {}, lotes = [];
   for (let i = 0; i < numeros.length; i += 40) lotes.push(numeros.slice(i, i + 40));
   await Promise.all(lotes.map(async lote => {
-    const r = await fetch('/api/etiquetas-dados?numeros=' + encodeURIComponent(lote.join(',')), { cache: 'no-store' });
+    // Liberação parcial: peso, saco, peças e declaração só da parte que sai agora
+    const parc = etqParciais(window._prontosEnvio || [], lote);
+    const r = await fetch('/api/etiquetas-dados?numeros=' + encodeURIComponent(lote.join(','))
+      + (Object.keys(parc).length ? '&parciais=' + encodeURIComponent(JSON.stringify(parc)) : ''), { cache: 'no-store' });
     const j = await r.json();
     if (!r.ok || j.erro) throw new Error(j.erro || 'HTTP ' + r.status);
     for (const d of j.pedidos) dados[d.numero] = d;
@@ -12109,11 +12135,40 @@ async function etqGerar() {
   if (!confirm(`Gerar ${pedidos.length} etiqueta${pedidos.length > 1 ? 's' : ''} na Frenet?\n\nO robô não paga: depois confira na tela Etiquetas da Frenet ("Aguardando pagamento"), pague e imprima.`)) return;
   const agora = new Date();
   const lote = 'L' + agora.toISOString().replace(/\D/g, '').slice(0, 14);
+  // Liberação parcial (21/12/2026): as linhas que saem nesta remessa ficam gravadas ANTES do lote. O robô (peso e
+  // declaração, via /api/etiquetas-dados) e o processamento na Shopify (/api/shopify-processar) leem daqui; sem
+  // isto o pedido com a tag não é processado, para a Shopify não dar o pedido inteiro como enviado.
+  const parc = etqParciais(window._prontosEnvio || [], pedidos.map(p => p.numero));
+  if (Object.keys(parc).length) {
+    try { await liberacaoParcialGravar(parc, lote, agora); }
+    catch (e) { alert('Não consegui gravar as peças da remessa parcial (' + e.message + '). Tente de novo.'); return; }
+  }
   await salvarNuvemREST('etiquetas-pedido', { lote, criado_em: agora.toISOString(), pedidos });
   saveLocal('vc:etiquetas-pedido', { lote, criado_em: agora.toISOString(), pedidos });
   document.querySelectorAll('#etq-lista .etq-marca:checked').forEach(c => { c.checked = false; c.disabled = true; });
   etqContar();
   etqRenderStatus(res);
+}
+
+// Linha `liberacao-parcial` do vc_modelos: { itens: { '#9266': { linhas: { <id da linha>: qtd }, lote, em } } }.
+// Lida fresca da nuvem antes de gravar (só esta tela escreve nela), mantém 45 dias.
+const LIBERACAO_PARCIAL_ID = 'liberacao-parcial';
+/** Junta a liberação nova na linha atual e poda as velhas. Pura (testes). */
+function liberacaoParcialMesclar(atual, parc, lote, agora = new Date()) {
+  const itens = { ...((atual && atual.itens) || {}) };
+  for (const [k, v] of Object.entries(itens)) if (!v || !v.em || agora - new Date(v.em) > 45 * 86400000) delete itens[k];
+  for (const [n, linhas] of Object.entries(parc)) itens['#' + n] = { linhas, lote, em: agora.toISOString() };
+  return { itens };
+}
+async function liberacaoParcialGravar(parc, lote, agora) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/vc_modelos?id=eq.${LIBERACAO_PARCIAL_ID}&select=dados`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }, cache: 'no-store' });
+  if (!r.ok) throw new Error('leitura HTTP ' + r.status);
+  const atual = ((await r.json())[0] || {}).dados || {};
+  const dados = liberacaoParcialMesclar(atual, parc, lote, agora);
+  const ok = await salvarNuvemREST(LIBERACAO_PARCIAL_ID, dados);
+  if (ok === false) throw new Error('gravação falhou');
+  saveLocal('vc:' + LIBERACAO_PARCIAL_ID, dados);
 }
 
 function etqRenderStatus(res) {
@@ -12261,7 +12316,7 @@ function copiaSelecaoAbrir(prontos, recentes, comEtiqueta, feitos = {}) {
   // 10/11/2026, ela: "tem que ter o nome e o que é o pedido". Peças pelo mesmo copiaLinhas da folha impressa.
   const resumoItens = itens => { try { return copiaResumoItens(itens); } catch (_) { return ''; } };
   const blocoProntos = prontos.map(p => linha('pronto', p.numero, p.cliente,
-    [resumoItens(p.itens), `${p.data ? new Date(p.data).toLocaleDateString('pt-BR') + ' · ' : ''}${p.pecas} peça${p.pecas > 1 ? 's' : ''}${p.parcial ? ' · envio parcial' : ''}`].filter(Boolean).join('\n'),
+    [resumoItens(p.itens), `${p.data ? new Date(p.data).toLocaleDateString('pt-BR') + ' · ' : ''}${p.pecas} peça${p.pecas > 1 ? 's' : ''}${p.liberado_parcial ? ' · só a parte pronta' : p.parcial ? ' · envio parcial' : ''}`].filter(Boolean).join('\n'),
     tagEtq(comEtiqueta.has(p.numero)), marcarProntos(p.numero))).join('');
   const blocoRecentes = recentes.map(n => {
     const rem = (window._shopifyProcessados || []).filter(p => p.numero === n && Date.parse(p.enviado_em) >= desde);
@@ -12418,6 +12473,8 @@ async function copiaImprimir(numeros, processadosRecentes = []) {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const detalhe = {};
   (window._shopifyDetalhados || []).forEach(p => { detalhe[p.numero] = p; });
+  // Liberação parcial (21/12/2026): a cópia leva só as peças desta remessa, as mesmas da etiqueta
+  (window._prontosEnvio || []).forEach(p => { if (p.liberado_parcial) detalhe[p.numero] = { ...(detalhe[p.numero] || {}), itens: p.itens, parte: true, faltam: p.faltam }; });
   // Já processados (09/11/2026): entram só os que têm etiqueta baixada pelo robô, com as peças da remessa
   if (processadosRecentes.length) {
     try {
@@ -12472,7 +12529,8 @@ async function copiaImprimir(numeros, processadosRecentes = []) {
     const avisos = [];
     if (ped.itens.reduce((s, i) => s + (i.qtd || 0), 0) >= COPIA_GRANDE_MIN)
       avisos.push('<b>PEDIDO GRANDE</b>: conferir peça por peça, embalar com capricho e colocar brinde');
-    if (ped.parcial) avisos.push('<b>PARCIAL</b>: parte deste pedido já foi enviada antes. Vão só as peças desta folha');
+    if (ped.parte) avisos.push(`<b>SÓ A PARTE PRONTA</b>: vão só as peças desta folha. ${ped.faltam || 'As outras'} peça${ped.faltam === 1 ? '' : 's'} segue${ped.faltam === 1 ? '' : 'm'} depois, em outra remessa`);
+    else if (ped.parcial) avisos.push('<b>PARCIAL</b>: parte deste pedido já foi enviada antes. Vão só as peças desta folha');
     if (d.troca) avisos.push('<b>TROCA</b>: pedido de troca da cliente');
     if (d.obs) avisos.push('<b>A CLIENTE ESCREVEU</b>: ' + esc(d.obs));
 
@@ -12765,6 +12823,65 @@ function renderDiaHoje() {
     + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
+// ─── LIBERAÇÃO PARCIAL (21/12/2026) ─────────────────────────────────────────────
+// A Bárbara decidiu que a Vi resolve sozinha o prazo vencido com parte do pedido pronta: com o aceite da cliente, a Vi
+// põe a tag `liberar-parcial` no pedido. Aqui, se o pedido não pode sair inteiro, separa só as LINHAS com todas as
+// peças na arara (conjunto só sai com as duas peças) e manda essa parte para PRONTOS. O que falta continua na
+// produção, como antes, e volta para PRONTOS quando ficar pronto (aí já sem a tag: o processamento na Shopify tira).
+// Linha com 2 ou mais unidades pode sair em parte (2 Macacões M, 1 pronto: vai 1). Pura (tests/liberar-parcial).
+//   → { itens, resto, linhas: { <id da linha>: qtd }, reqs } ou null se nenhuma peça pode sair agora
+function parteLiberavel(itens, reqsDoItem, estGet) {
+  const usado = {};
+  const k = r => r.key + '|' + r.cor + '|' + r.tam;
+  const sai = [], resto = [], linhas = {}, reqs = [];
+  const cabe = (rs, vezes) => rs.every(r => estGet(r.key, r.cor, r.tam) - (usado[k(r)] || 0) >= r.qtd * vezes);
+  const porLinha = {};
+  (itens || []).forEach(it => { if (it.linha) porLinha[it.linha] = (porLinha[it.linha] || 0) + 1; });
+  const feitas = new Set();
+  for (const it of itens || []) {
+    const rs = reqsDoItem(it);
+    const qtd = it.qtd || 0;
+    // Sem a linha da Shopify não dá para processar só ela: o item fica para a remessa seguinte
+    if (!rs.length || !it.linha || qtd <= 0) { resto.push(it); continue; }
+    // Item manual que rende várias peças numa linha só (ITENS_MANUAIS): a linha sai inteira ou não sai
+    if (porLinha[it.linha] > 1) {
+      if (feitas.has(it.linha)) continue;
+      feitas.add(it.linha);
+      const grupo = itens.filter(x => x.linha === it.linha);
+      const rsG = grupo.flatMap(x => reqsDoItem(x));
+      // soma do grupo por peça (duas peças iguais na mesma linha pedem 2)
+      const soma = {};
+      rsG.forEach(r => { soma[k(r)] = { ...r, qtd: ((soma[k(r)] && soma[k(r)].qtd) || 0) + r.qtd }; });
+      const somados = Object.values(soma);
+      if (grupo.every(x => reqsDoItem(x).length) && cabe(somados, 1)) {
+        somados.forEach(r => { usado[k(r)] = (usado[k(r)] || 0) + r.qtd; reqs.push(r); });
+        grupo.forEach(x => sai.push({ ...x }));
+        linhas[it.linha] = grupo.reduce((t, x) => t + (x.qtd || 0), 0);
+      } else grupo.forEach(x => resto.push({ ...x }));
+      continue;
+    }
+    // por unidade: cada peça do item pede r.qtd / qtd (1 em quase tudo)
+    let n = 0;
+    while (n < qtd && cabe(rs, 1 / qtd)) {
+      rs.forEach(r => { usado[k(r)] = (usado[k(r)] || 0) + r.qtd / qtd; });
+      n++;
+    }
+    if (n > 0) {
+      sai.push({ ...it, qtd: n });
+      linhas[it.linha] = (linhas[it.linha] || 0) + n;
+      rs.forEach(r => reqs.push({ ...r, qtd: r.qtd / qtd * n }));
+    }
+    if (n < qtd) resto.push({ ...it, qtd: qtd - n });
+  }
+  return sai.length ? { itens: sai, resto, linhas, reqs } : null;
+}
+/** Linhas do pedido inteiro, para o pedido com a tag que pode sair todo (a liberação grava assim mesmo). Pura. */
+function linhasDoPedido(itens) {
+  const linhas = {};
+  for (const it of itens || []) if (it.linha) linhas[it.linha] = (linhas[it.linha] || 0) + (it.qtd || 0);
+  return linhas;
+}
+
 function renderProntosParaEnvio() {
   const el    = document.getElementById('dash-prontos');
   const totEl = document.getElementById('dash-prontos-total');
@@ -12846,6 +12963,35 @@ function renderProntosParaEnvio() {
     if (reqs.length === 0) continue; // pedido sem itens mapeáveis
 
     const disponivel = reqs.every(r => estGet(r.key, r.cor, r.tam) >= r.qtd);
+    // Liberação parcial (tag liberar-parcial, 21/12/2026): sai a parte pronta, o resto segue parado esperando a peça
+    const parte = !disponivel && ped.liberar_parcial && !ped.aguarda_troca ? parteLiberavel(ped.itens, reqsDoItem, estGet) : null;
+    if (parte) {
+      parte.reqs.forEach(r => estDec(r.key, r.cor, r.tam, r.qtd));
+      let reqsResto = [];
+      for (const item of parte.resto) reqsResto = reqsResto.concat(reqsDoItem(item));
+      const faltas = reqsResto
+        .map(r => ({ ...r, falta: Math.max(0, r.qtd - estGet(r.key, r.cor, r.tam)) }))
+        .filter(r => r.falta > 0);
+      pendentes.push({ ...ped, itens: parte.resto, faltas, reqs: reqsResto, parte_liberada: true });
+      const pecasParte = parte.itens.reduce((s, i) => s + i.qtd, 0);
+      prontos.push({
+        id:      ped.id,
+        numero:  ped.numero,
+        cliente: ped.cliente || 'Cliente',
+        data:    ped.data,
+        pecas:   pecasParte,
+        itens:   parte.itens,
+        url:     ped.url,
+        parcial: ped.parcial,
+        liberado_parcial: true,
+        linhas:  parte.linhas,
+        faltam:  parte.resto.reduce((s, i) => s + (i.qtd || 0), 0),
+        grande:  pecasParte >= GRANDE_MIN,
+        dias:    diasDesde(ped.data),
+        valor:   ped.valor || 0,
+      });
+      continue;
+    }
     if (!disponivel) {
       // Guarda o que impede o envio (peça a peça), pro card de pedidos parados
       const faltas = reqs
@@ -12870,6 +13016,9 @@ function renderProntosParaEnvio() {
       itens:   ped.itens,
       url:     ped.url,
       parcial: ped.parcial,
+      // com a tag e tudo pronto, sai inteiro, mas as linhas vão para a liberação do mesmo jeito (o processamento
+      // na Shopify só envia pedido com a tag se souber as linhas)
+      ...(ped.liberar_parcial ? { linhas: linhasDoPedido(ped.itens) } : {}),
       grande:  ped.itens.reduce((s, i) => s + i.qtd, 0) >= GRANDE_MIN,
       dias:    diasDesde(ped.data),
       valor:   ped.valor || 0,
@@ -12934,7 +13083,9 @@ function renderProntosParaEnvio() {
               <span style="margin-left:auto;background:#eef2f0;border-radius:4px;padding:1px 8px;font-weight:600;color:var(--text-sec)">${esc(sizeLabel(it.modelKey, it.tam))}</span>
             </div>`;
           }).join('');
-          const badgeParcial = p.parcial
+          const badgeParcial = p.liberado_parcial
+            ? `&nbsp;<span title="A cliente aceitou receber em duas remessas: só estas peças saem agora, o resto segue na produção" style="font-size:9px;font-weight:700;background:rgba(245,158,11,0.16);color:#b45309;border-radius:3px;padding:1px 6px;letter-spacing:0.03em;vertical-align:middle">SÓ A PARTE PRONTA · falta${p.faltam > 1 ? 'm' : ''} ${p.faltam}</span>`
+            : p.parcial
             ? `&nbsp;<span style="font-size:9px;font-weight:700;background:rgba(245,158,11,0.16);color:#b45309;border-radius:3px;padding:1px 6px;letter-spacing:0.03em;vertical-align:middle">PARCIAL</span>`
             : '';
           const badgeGrande = p.grande

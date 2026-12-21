@@ -119,6 +119,25 @@ function situacaoPeca(d, cor, idx) {
   };
 }
 
+// Resumo das peças do pedido. Com a tag liberar-parcial (21/12/2026, a cliente aceitou duas remessas), o painel manda
+// a parte pronta sozinha; a Vi vê aqui que a liberação já está pedida e o que segue depois. Pura (testes).
+function resumoPrevisao(pendentes, liberarParcial = false) {
+  const semData = pendentes.filter((p) => p.situacao !== 'pronta' && !p.libera_em);
+  const datas = pendentes.map((p) => p.libera_em).filter(Boolean).sort();
+  const prontas = pendentes.filter((p) => p.situacao === 'pronta');
+  return {
+    pendentes,
+    // Data do pedido inteiro só quando TODAS as peças têm data (ou estão prontas)
+    libera_pedido_em: semData.length ? null : (datas.length ? datas[datas.length - 1] : 'pronto'),
+    ...(liberarParcial ? {
+      liberar_parcial: true,
+      // a parte pronta sai na próxima leva de etiquetas; o resto, quando ficar pronto
+      parte_pronta: prontas.map(({ peca, cor, tamanho }) => ({ peca, cor, tamanho })),
+      segue_depois: pendentes.filter((p) => p.situacao !== 'pronta').map(({ peca, cor, tamanho, libera_em }) => ({ peca, cor, tamanho, ...(libera_em ? { libera_em } : {}) })),
+    } : {}),
+  };
+}
+
 export async function onRequestGet(context) {
   const { env, request } = context;
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -130,7 +149,7 @@ export async function onRequestGet(context) {
   if (!numero) return new Response(JSON.stringify({ erro: 'informe ?pedido=' }), { status: 400, headers });
 
   try {
-    const fields = 'name,created_at,financial_status,fulfillment_status,cancelled_at,line_items';
+    const fields = 'name,created_at,financial_status,fulfillment_status,cancelled_at,line_items,tags';
     const r = await fetch(`https://${env.SHOPIFY_STORE_DOMAIN}/admin/api/2024-04/orders.json?status=any&name=%23${numero}&fields=${fields}`,
       { headers: { 'X-Shopify-Access-Token': env.SHOPIFY_ADMIN_TOKEN } });
     if (!r.ok) throw new Error('Shopify ' + r.status);
@@ -158,17 +177,10 @@ export async function onRequestGet(context) {
       const tamanhos = (d && d.tamanhos) || (p.idx < SIZES.length ? SIZES : SHOE_SIZES);
       return { peca: (d && d.nome) || p.key, cor: p.cor, tamanho: tamanhos[p.idx] || SIZES[p.idx] || String(p.idx), ...situacaoPeca(d, p.cor, idxEstoque(p.key, p.idx)) };
     });
-    const semData = pendentes.filter((p) => p.situacao !== 'pronta' && !p.libera_em);
-    const datas = pendentes.map((p) => p.libera_em).filter(Boolean).sort();
-    return new Response(JSON.stringify({
-      pedido: o.name,
-      pendentes,
-      // Data do pedido inteiro só quando TODAS as peças têm data (ou estão prontas)
-      libera_pedido_em: semData.length ? null : (datas.length ? datas[datas.length - 1] : 'pronto'),
-    }), { headers });
+    return new Response(JSON.stringify({ pedido: o.name, ...resumoPrevisao(pendentes, String(o.tags || '').split(',').map((t) => t.trim()).includes('liberar-parcial')) }), { headers });
   } catch (e) {
     return new Response(JSON.stringify({ erro: e.message }), { status: 502, headers });
   }
 }
 
-export { situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO };
+export { resumoPrevisao, situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO };

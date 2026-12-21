@@ -18,6 +18,7 @@
  * de entrega do pedido: é a segunda trava contra código no pedido errado.
  */
 import { enderecoPendente } from './etiquetas-dados.js';
+import { temTagParcial, lerLiberacao, linhasGravadas, itensDaParte, TAG_LIBERAR_PARCIAL } from '../_liberacao-parcial.js';
 const API_VERSION = '2024-04';
 const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
@@ -31,8 +32,8 @@ export function mesmaPessoa(a, b) {
   return x[0] === y[0] && x[x.length - 1] === y[y.length - 1];
 }
 
-/** O que fazer com este pedido. Pura (testes). */
-export function avaliar(o, et) {
+/** O que fazer com este pedido. `linhas` = parte liberada do pedido com a tag liberar-parcial. Pura (testes). */
+export function avaliar(o, et, linhas = null) {
   if (!o) return { acao: 'pular', motivo: 'pedido não encontrado na Shopify' };
   const cod = normCod(et.codigo);
   if (!/^[A-Z0-9]{8,13}$/.test(cod)) return { acao: 'pular', motivo: 'código de rastreio estranho: ' + et.codigo };
@@ -52,11 +53,20 @@ export function avaliar(o, et) {
   if (!mesmaPessoa(et.nome, nomeEntrega) || !cidadeOk)
     return { acao: 'pular', motivo: `etiqueta (${et.nome}, ${et.cidade}) não bate com a entrega (${nomeEntrega}, ${a.city})` };
   const abertos = ((o.fulfillmentOrders && o.fulfillmentOrders.edges) || []).map(e => e.node)
-    .filter(f => ['OPEN', 'IN_PROGRESS'].includes(f.status))
+    .filter(f => ['OPEN', 'IN_PROGRESS'].includes(f.status));
+  // Liberação parcial (21/12/2026): com a tag, só as linhas que o painel gravou ao gerar a etiqueta. Sem elas, NÃO
+  // processa: o envio de tudo o que está aberto daria o pedido inteiro como enviado e o resto sumiria da produção.
+  if (temTagParcial(o.tags)) {
+    if (!linhas) return { acao: 'pular', motivo: 'liberação parcial sem as peças da remessa gravadas: gerar a etiqueta pelo painel (PRONTOS PARA ENVIO)' };
+    const parte = itensDaParte(abertos, linhas);
+    if (!parte.itens) return { acao: 'pular', motivo: 'as peças liberadas deste pedido já foram enviadas' };
+    return { acao: 'processar', motivo: '', parte: parte.porFo, itens: parte.itens };
+  }
+  const comItens = abertos
     .map(f => ({ id: f.id, itens: ((f.lineItems && f.lineItems.edges) || []).reduce((s, e) => s + (e.node.remainingQuantity || 0), 0) }))
     .filter(f => f.itens > 0);
-  if (!abertos.length) return { acao: 'pular', motivo: 'nada a enviar neste pedido' };
-  return { acao: 'processar', motivo: '', abertos, itens: abertos.reduce((s, f) => s + f.itens, 0) };
+  if (!comItens.length) return { acao: 'pular', motivo: 'nada a enviar neste pedido' };
+  return { acao: 'processar', motivo: '', abertos: comItens, itens: comItens.reduce((s, f) => s + f.itens, 0) };
 }
 
 const QUERY = `query($q: String) {
@@ -64,7 +74,7 @@ const QUERY = `query($q: String) {
     id name cancelledAt displayFinancialStatus displayFulfillmentStatus tags
     shippingAddress { name firstName lastName address1 address2 city zip }
     fulfillments { status trackingInfo { number } }
-    fulfillmentOrders(first: 10) { edges { node { id status lineItems(first: 50) { edges { node { remainingQuantity } } } } } }
+    fulfillmentOrders(first: 10) { edges { node { id status lineItems(first: 50) { edges { node { id remainingQuantity lineItem { id } } } } } } }
   } } }
 }`;
 const MUTATION = `mutation($f: FulfillmentV2Input!) {
@@ -90,17 +100,27 @@ export async function onRequestPost({ env, request }) {
   try {
     const d = await gql(env, QUERY, { q: 'name:' + numero });
     const o = d.orders.edges.map(e => e.node).find(x => x.name === numero);
-    const r = avaliar(o, b);
+    // Pedido com a tag liberar-parcial: as linhas da remessa vêm da liberação gravada pelo painel
+    const linhas = o && temTagParcial(o.tags) ? linhasGravadas(await lerLiberacao(env), numero) : null;
+    const r = avaliar(o, b, linhas);
     const base = { numero, codigo: normCod(b.codigo), acao: r.acao, motivo: r.motivo, itens: r.itens || 0 };
     if (r.acao !== 'processar' || b.confirmar !== true) return new Response(JSON.stringify(base), { headers: H });
     const m = await gql(env, MUTATION, { f: {
-      lineItemsByFulfillmentOrder: r.abertos.map(f => ({ fulfillmentOrderId: f.id })),
+      lineItemsByFulfillmentOrder: r.parte || r.abertos.map(f => ({ fulfillmentOrderId: f.id })),
       trackingInfo: { company: b.transportadora || 'Frenet', number: normCod(b.codigo), url: b.url || `https://rastreio.frenet.com.br/LOG/${normCod(b.codigo)}` },
       notifyCustomer: true,
     } });
     const res = m.fulfillmentCreateV2;
     if (res.userErrors && res.userErrors.length) return new Response(JSON.stringify({ ...base, acao: 'pular', motivo: 'Shopify recusou: ' + res.userErrors.map(e => e.message).join('; ') }), { headers: H });
-    return new Response(JSON.stringify({ ...base, acao: 'processado', fulfillment: res.fulfillment && res.fulfillment.id }), { headers: H });
+    // Remessa parcial enviada: a tag sai, e o resto do pedido volta à regra normal (sai inteiro quando ficar pronto)
+    let tag = null;
+    if (r.parte) {
+      try {
+        const t = await gql(env, 'mutation($id: ID!, $t: [String!]!) { tagsRemove(id: $id, tags: $t) { userErrors { message } } }', { id: o.id, t: [TAG_LIBERAR_PARCIAL] });
+        tag = t.tagsRemove.userErrors.length ? 'não tirei a tag: ' + t.tagsRemove.userErrors[0].message : 'tag tirada';
+      } catch (e) { tag = 'não tirei a tag: ' + e.message; }
+    }
+    return new Response(JSON.stringify({ ...base, acao: 'processado', fulfillment: res.fulfillment && res.fulfillment.id, ...(r.parte ? { parcial: true, tag } : {}) }), { headers: H });
   } catch (err) {
     return new Response(JSON.stringify({ numero, erro: err.message }), { status: 502, headers: H });
   }

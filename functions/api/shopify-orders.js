@@ -742,7 +742,9 @@ export async function onRequest(context) {
         result[modelKey][color][sizeIdx] = (result[modelKey][color][sizeIdx] || 0) + qty;
 
         // Detalhe por pedido
-        itensPedido.push({ modelKey, cor: color, tam: sizeIdx, qtd: qty });
+        // linha: id da linha na Shopify (21/12/2026). A liberação parcial manda para PRONTOS só as linhas com peça
+        // pronta, e a etiqueta, a cópia e o processamento na Shopify precisam saber quais são.
+        itensPedido.push({ modelKey, cor: color, tam: sizeIdx, qtd: qty, linha: item0.id != null ? String(item0.id) : null });
         }
       }
 
@@ -766,6 +768,9 @@ export async function onRequest(context) {
           // fim da fila (14/12/2026, Bárbara, #10286): troca que espera a peça antiga e soltou a peça separada para outra
           // cliente. Continua na produção, mas só pega peça depois de todos os outros pedidos.
           fim_da_fila: String(order.tags || '').split(',').map(t => t.trim()).includes('fim-da-fila'),
+          // liberar parcial (21/12/2026, Bárbara: a Vi resolve sozinha): a cliente aceitou receber em duas remessas. A
+          // alocação do main.js manda para PRONTOS só as peças prontas; o resto continua na produção.
+          liberar_parcial: String(order.tags || '').split(',').map(t => t.trim()).includes('liberar-parcial'),
         });
       }
     }

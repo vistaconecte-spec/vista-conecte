@@ -22,6 +22,7 @@
  * separa as partes. Conferido em 25 pedidos de 06-07/10/2026.
  */
 import { bling, SB_URL } from '../_bling.js';
+import { temTagParcial, lerParciaisParam, lerLiberacao, linhasGravadas, idNum } from '../_liberacao-parcial.js';
 
 const API_VERSION = '2024-04';
 const WJ = '⁠';
@@ -134,7 +135,8 @@ const fmtTel = t => {
   return d;
 };
 
-export function normalizar(o) {
+// `linhas` (21/12/2026): pedido com a tag liberar-parcial manda só a parte liberada { <id da linha>: qtd }.
+export function normalizar(o, linhas = null) {
   const a = o.shippingAddress || {};
   const end = separarEndereco(a.address1, a.address2);
   const cpfExt = ((o.localizationExtensions && o.localizationExtensions.edges) || [])
@@ -144,14 +146,17 @@ export function normalizar(o) {
   // Pedido PARCIAL (09/11/2026): o totalWeight é do pedido inteiro, inclusive o que já saiu. A Caroline
   // #8956 tinha só um Conjunto Canelado (750 g) a enviar e ia no Saco GG pelos 2.100 g do pedido todo.
   // Pesa só o que falta enviar quando todo item pendente tem peso cadastrado.
-  const linhas = ((o.lineItems && o.lineItems.edges) || []).map(e => e.node);
-  const pendente = n => Math.min(n.currentQuantity ?? n.quantity, n.unfulfilledQuantity ?? (n.currentQuantity ?? n.quantity));
+  const linhasPed = ((o.lineItems && o.lineItems.edges) || []).map(e => e.node);
+  const pendenteTotal = n => Math.min(n.currentQuantity ?? n.quantity, n.unfulfilledQuantity ?? (n.currentQuantity ?? n.quantity));
+  // Liberação parcial: peso, saco, peças e declaração só das linhas desta remessa
+  const parte = linhas && temTagParcial(o.tags) ? linhas : null;
+  const pendente = parte ? n => Math.min(pendenteTotal(n), parte[idNum(n.id)] || 0) : pendenteTotal;
   const gramas = n => { const w = n.variant && n.variant.inventoryItem && n.variant.inventoryItem.measurement && n.variant.inventoryItem.measurement.weight;
     if (!w || w.value == null) return null; return w.unit === 'KILOGRAMS' ? w.value * 1000 : w.unit === 'POUNDS' ? w.value * 453.6 : w.unit === 'OUNCES' ? w.value * 28.35 : w.value; };
-  const aEnviar = linhas.filter(n => pendente(n) > 0);
+  const aEnviar = linhasPed.filter(n => pendente(n) > 0);
   const temPeso = aEnviar.length && aEnviar.every(n => gramas(n) != null);
   const peso = Math.round(temPeso ? aEnviar.reduce((t, n) => t + pendente(n) * gramas(n), 0) : (o.totalWeight || 0));
-  const pecasAEnviar = linhas.some(n => n.unfulfilledQuantity != null) ? aEnviar.reduce((t, n) => t + pendente(n), 0) : (o.currentSubtotalLineItemsQuantity || 0);
+  const pecasAEnviar = parte || linhasPed.some(n => n.unfulfilledQuantity != null) ? aEnviar.reduce((t, n) => t + pendente(n), 0) : (o.currentSubtotalLineItemsQuantity || 0);
   return {
     numero: o.name,
     id: String(o.legacyResourceId || ''),
@@ -183,6 +188,8 @@ export function normalizar(o) {
         preco_original: num(n.originalUnitPriceSet && n.originalUnitPriceSet.shopMoney && n.originalUnitPriceSet.shopMoney.amount),
       })),
     enviado: o.displayFulfillmentStatus === 'FULFILLED',
+    // só a parte pronta do pedido vai nesta remessa (a cópia e a etiqueta dizem isso)
+    ...(parte ? { liberado_parcial: true } : {}),
     // Pedido de troca esperando a peça antiga (19/10/2026): o robô não monta etiqueta dele
     travado_troca: (o.tags || []).includes('troca-aguardando'),
     endereco_pendente: enderecoPendente(o.tags, o.shippingAddress),
@@ -213,7 +220,7 @@ const QUERY = `query($q: String) {
       shippingLine { title code discountedPriceSet { shopMoney { amount } } }
       shippingAddress { name firstName lastName address1 address2 city provinceCode zip phone }
       localizationExtensions(first: 5) { edges { node { key purpose value } } }
-      lineItems(first: 30) { edges { node { name quantity currentQuantity unfulfilledQuantity variant { inventoryItem { measurement { weight { value unit } } } } discountedUnitPriceAfterAllDiscountsSet { shopMoney { amount } } originalUnitPriceSet { shopMoney { amount } } } } }
+      lineItems(first: 30) { edges { node { id name quantity currentQuantity unfulfilledQuantity variant { inventoryItem { measurement { weight { value unit } } } } discountedUnitPriceAfterAllDiscountsSet { shopMoney { amount } } originalUnitPriceSet { shopMoney { amount } } } } }
     } }
   }
 }`;
@@ -276,7 +283,18 @@ export async function onRequestGet(context) {
     if (!r.ok) throw new Error(`Shopify GraphQL: HTTP ${r.status}`);
     const j = await r.json();
     if (j.errors) throw new Error('GraphQL: ' + JSON.stringify(j.errors));
-    const pedidos = j.data.orders.edges.map(e => normalizar(e.node)).filter(p => numeros.includes(p.numero.replace(/\D/g, '')));
+    // Liberação parcial: as linhas vêm do painel (?parciais=, janela antes de gerar) ou da linha gravada ao gerar
+    // (o robô, depois). Só vale para pedido com a tag.
+    const nodes = j.data.orders.edges.map(e => e.node);
+    const parciais = lerParciaisParam(new URL(request.url).searchParams.get('parciais'));
+    let gravadas = null;
+    if (nodes.some(o => temTagParcial(o.tags) && !parciais[o.name.replace(/\D/g, '')])) {
+      try { gravadas = await lerLiberacao(env); } catch { gravadas = {}; }
+    }
+    const pedidos = nodes.map(o => {
+      const n = o.name.replace(/\D/g, '');
+      return normalizar(o, temTagParcial(o.tags) ? (parciais[n] || linhasGravadas(gravadas, n)) : null);
+    }).filter(p => numeros.includes(p.numero.replace(/\D/g, '')));
     // Pedido lançado à mão sem CPF na Shopify (25/11/2026, #9526 da Zevania, pago pelo link do Mercado Pago):
     // a nota já saiu com o CPF do cadastro do Bling, então o CPF da etiqueta vem da própria nota.
     for (const p of pedidos.filter(x => !x.cpf).slice(0, 5)) {
