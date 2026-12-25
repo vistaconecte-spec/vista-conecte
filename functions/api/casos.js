@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, comprasRefeitas, aprovacoesCumpridas, aprovacoesSuperadas, marcarEncaminhadas, notaNoPedido,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, comprasRefeitas, aprovacoesCumpridas, aprovacoesSuperadas, aprovacoesDaEntrega, marcarEncaminhadas, notaNoPedido,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 import { avisarBarbara } from '../_aviso-barbara.js';
@@ -875,16 +875,19 @@ async function baixarCumpridas(env, casoId, agora = Date.now()) {
 
 // Tira da fila da Bárbara a pergunta automática que a troca ou devolução já respondeu (25/12/2026). Status próprio: não é
 // decisão dela e não libera mensagem de dinheiro. O robô chama logo depois de fechar o caso.
-async function retirarSuperadas(env, casoId, agora = Date.now()) {
+// Com entregueEm (o robô leu a entrega na transportadora), saem também as perguntas de antes da entrega.
+async function retirarSuperadas(env, casoId, agora = Date.now(), entregueEm = null) {
   if (soLeitura(env)) return { ok: false, so_leitura: true };
-  const ids = aprovacoesSuperadas(await abrirCaso(env, { caso_id: casoId })).map(a => a.id);
+  const d0 = await abrirCaso(env, { caso_id: casoId });
+  const daEntrega = aprovacoesDaEntrega(d0, entregueEm).map(a => a.id);
+  const ids = [...new Set([...aprovacoesSuperadas(d0).map(a => a.id), ...daEntrega])];
   if (!ids.length) return { ok: true, retiradas: 0 };
   let n = 0;
   await mudarDoc(env, DOC_LOG, d => {
     n = 0;
     for (const a of d.aprovacoes || []) {
       if (!ids.includes(a.id) || a.status !== 'pendente') continue;
-      a.status = 'retirada'; a.retirada_em = new Date(agora).toISOString(); a.nota_retirada = 'pergunta automática, já segue na aba Trocas ou Devoluções'; n++;
+      a.status = 'retirada'; a.retirada_em = new Date(agora).toISOString(); a.nota_retirada = daEntrega.includes(a.id) ? 'pergunta automática, o pedido foi entregue depois e a cliente não escreveu mais' : 'pergunta automática, já segue na aba Trocas ou Devoluções'; n++;
     }
   }, logVazio);
   return { ok: true, retiradas: n };
@@ -949,7 +952,7 @@ export async function onRequestPost({ request, env }) {
     }
     if (b.acao === 'triar') return J(ehNum(b.caso_id) ? await triar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'baixar_cumpridas') return J(ehNum(b.caso_id) ? await baixarCumpridas(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
-    if (b.acao === 'retirar_superadas') return J(ehNum(b.caso_id) ? await retirarSuperadas(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
+    if (b.acao === 'retirar_superadas') return J(ehNum(b.caso_id) ? await retirarSuperadas(env, Number(b.caso_id), Date.now(), b.entregue_em || null) : { erro: 'informe caso_id' });
     if (b.acao === 'conferir_fechar') return J(ehNum(b.caso_id) ? await conferirEFechar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'executar') return J(await executar(env, b));
     if (b.acao === 'decidir') return J(await decidir(env, b));

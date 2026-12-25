@@ -605,6 +605,9 @@ console.log('\nTriagem automática dos casos abertos (09/12/2026)');
     ok('devolução lançada pela troca que cita o pedido original', [sup({ pedido: '9519' }, dv({ motivo: 'Pago no pedido #9519 (troca)' })), sup({ pedido: '951' }, dv({ motivo: 'Pago no pedido #9519' }))], [1, 0]);
     ok('pedido de pessoa, valor diferente, troca antiga, peça que chegou e outro pedido ficam', [sup({ automatica: false }, dv({})), sup({ valor: 200 }, dv({})),
       sup({}, troca({ encaminhada: true, pedido_de_troca: '#10620', atualizado_em: '2026-12-14T00:00:00Z' })), sup({}, dv({ encaminhada: undefined })), sup({ pedido: '9' }, dv({})), sup({ status: 'aprovado' }, dv({}))], [0, 0, 0, 0, 0, 0]);
+    const ent = (a, em) => C.aprovacoesDaEntrega({ aprovacoes: [apv(a)] }, em).length;
+    ok('pergunta automática de antes da entrega sai; de depois, de pessoa, já aprovada ou sem data de entrega fica', [ent({}, '2026-12-24T18:00:00Z'), ent({}, '2026-12-23T18:00:00Z'),
+      ent({ automatica: false }, '2026-12-24T18:00:00Z'), ent({ status: 'aprovado' }, '2026-12-24T18:00:00Z'), ent({}, null)], [1, 0, 0, 0, 0]);
   }
   ok('prazo vencido sem envio segura', C.travasDoCaso({ pedidos: [{ numero: '#1', da_cliente: true, envio: 'não enviado', prazo: { passou_do_prazo: true } }] }).length, 1);
   ok('tudo resolvido não segura', C.travasDoCaso({ aprovacoes: [{ status: 'feito' }], devolucoes_no_painel: [{ lista: 'estorno ou crédito', etapa: 'concluido' }, { lista: 'troca ou devolução', status: 'resolvido' }], pedidos: [{ da_cliente: true, envio: 'fulfilled' }] }), []);
