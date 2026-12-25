@@ -287,5 +287,16 @@ ok('pedido sem current_quantity (resposta antiga) não muda',
 ok('o laço dos pedidos abertos passa por comItemSegurado',
    /for \(const item0 of order\.line_items \|\| \[\]\) \{\s*const item = comItemSegurado\(item0\);/.test(src), true);
 
+// ── uma peça do conjunto vai em outro tamanho (25/12/2026, #10441) ──────────
+console.log('\n📋 Troca de tamanho por pedido');
+const conjGG = { title: 'Conjunto Camiseta Oversized com Mini Saia Canelada', variant_title: 'Marsala + Nude / GG', quantity: 1, fulfillable_quantity: 1 };
+const enxuto = l => l.map(p => [p.modelKey, p.color, p.sizeIdx, p.qty]);
+const trocado = [['camiseta-oversized', 'Marsala', 4, 1], ['mini-saia-canelada', 'Nude', 3, 1]];
+ok('#10441: camiseta segue GG e a saia vai G', enxuto(parseLineItemMulti(conjGG, '#10441', [], false)), trocado);
+ok('#10441 já enviado: a baixa sai da G', enxuto(parseLineItemMulti({ ...conjGG, fulfillable_quantity: 0 }, '#10441', [], true)), trocado);
+ok('outro pedido do mesmo conjunto não muda', enxuto(parseLineItemMulti(conjGG, '#10442', [], false)), [['conjunto-camiseta-mini-saia', 'Marsala + Nude', 4, 1]]);
+const outraDela = { title: 'Macaquinho Amplo', variant_title: 'Militar / GG', quantity: 1, fulfillable_quantity: 1 };
+ok('as outras peças do #10441 não mudam', enxuto(parseLineItemMulti(outraDela, '#10441', [], false)), enxuto(parseLineItemMulti(outraDela, '#1', [], false)));
+
 console.log(`\n${falhas === 0 ? '✅ TODOS OS TESTES PASSARAM' : '❌ ' + falhas + ' FALHA(S)'} — ${total - falhas}/${total}\n`);
 process.exit(falhas === 0 ? 0 : 1);

@@ -463,12 +463,38 @@ function comItemSegurado(item) {
   return { ...item, fulfillable_quantity: atual };
 }
 
+// Pedido que a loja vai entregar com UMA peça do conjunto em outro tamanho (decisão da dona).
+// A linha do conjunto vira as peças soltas, cada uma no tamanho que vai de fato, e por morar em
+// parseLineItemMulti vale igual para produção, separação, previsão da Vi e baixa de estoque.
+// Chave: pedido → modelo → { tamanho comprado: peças entregues }. Tirar a linha quando o pedido
+// sair e a baixa passar (janela de 7 dias).
+const TROCA_TAMANHO = {
+  // 25/12/2026, Bárbara: Mini Saia Nude GG sem estoque e sem leva, vai a G no lugar
+  '#10441': { 'conjunto-camiseta-mini-saia': { GG: [
+    { modelKey: 'camiseta-oversized', color: 'Marsala', size: 'GG' },
+    { modelKey: 'mini-saia-canelada', color: 'Nude',    size: 'G'  },
+  ] } },
+};
+function comTrocaTamanho(orderName, pecas) {
+  const doPedido = TROCA_TAMANHO[orderName];
+  if (!doPedido) return pecas;
+  return pecas.flatMap(p => {
+    const novas = (doPedido[p.modelKey] || {})[SIZES[p.sizeIdx]];
+    if (!novas) return [p];
+    return novas.map(n => ({ modelKey: n.modelKey, color: n.color, sizeIdx: SIZES.indexOf(n.size), qty: p.qty, via: 'troca-tamanho' }));
+  });
+}
+
 /**
  * Expande um line_item nas peças que a produção precisa fazer.
  * Devolve SEMPRE uma lista (vazia = item ignorado). Existe para dar conta dos itens
  * manuais com tamanho por peça; o resto continua passando pelo parseLineItem de sempre.
  */
 function parseLineItemMulti(item, orderName, ignorados, usarQuantidadeTotal) {
+  return comTrocaTamanho(orderName, pecasDoLineItem(item, orderName, ignorados, usarQuantidadeTotal));
+}
+
+function pecasDoLineItem(item, orderName, ignorados, usarQuantidadeTotal) {
   const qty = usarQuantidadeTotal ? (item.quantity ?? 0) : (item.fulfillable_quantity ?? 0);
   if (qty <= 0) return [];
 
