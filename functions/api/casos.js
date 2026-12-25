@@ -851,7 +851,7 @@ async function triar(env, casoId) {
   const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
   if (!lido) return { erro: 'resposta da IA sem JSON' };
   return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
-    travas: travasDoCaso(d), cumpridas, superadas, a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
+    travas: travasDoCaso(d), cumpridas, superadas, encaminhadas: (d.devolucoes_no_painel || []).filter(x => x.encaminhada).map(x => x.pedido), a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
     uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
 }
 

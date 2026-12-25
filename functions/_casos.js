@@ -495,7 +495,8 @@ export function marcarEncaminhadas(devolucoes, reversas, msgs = [], agora = Date
     const r = (reversas || []).find(v => v.codigo === x.codigo);
     if (!r || r.chegou_na_loja) continue;
     if (!r.postado && r.codigo_vence_em && Date.parse(r.codigo_vence_em) < agora) continue; // vencido sem postar: falta código novo
-    if (r.postado || r.cliente_recebeu_codigo || avisada(r, x.pedido)) x.encaminhada = true;
+    if (!r.postado && !r.cliente_recebeu_codigo && avisada(r, x.pedido)) r.avisada_pelo_botao = true;
+    if (r.postado || r.cliente_recebeu_codigo || r.avisada_pelo_botao) x.encaminhada = true;
   }
   return devolucoes;
 }
@@ -516,13 +517,13 @@ export const JUIZ_CASO = `Você revisa casos abertos do atendimento da Vista Con
 Pergunte uma coisa só: a loja ainda deve alguma ação ou decisão A ESTE CASO? Produzir, despachar e mandar o rastreio de um pedido dentro do prazo é a rotina da loja, acontece sozinha e não segura caso aberto. Se a cliente voltar a escrever, o atendimento abre de novo sozinho.
 Classifique o caso em uma situação:
 - "resolvido": a loja não deve mais nada neste caso e os dados provam. Vale quando: a peça foi entregue e ela não reclamou depois; o estorno ou crédito foi lançado; a troca foi entregue; o que ela pediu para corrigir (endereço, tamanho, cor, item) já está certo no pedido, mesmo que ele ainda não tenha sido enviado e esteja no prazo; a dúvida foi respondida e ela agradeceu ou seguiu; era dúvida de antes da compra, a loja respondeu e faz 3 dias ou mais que ela não escreve, ou a data que ela queria já passou; ela desistiu do pedido de reembolso ou cancelamento e a peça que queria já foi postada; ela disse que o problema se resolveu.
-- "aguardando": a loja já fez a parte dela, mas o caso só termina com um fato que ainda não aconteceu (devolução a caminho, reclamação aberta com a transportadora, cliente que ficou de postar ou mandar um dado, pacote em trânsito depois de um problema de entrega).
+- "aguardando": a loja já fez a parte dela, mas o caso só termina com um fato que ainda não aconteceu (devolução a caminho que não está "encaminhada", reclamação aberta com a transportadora, cliente que ficou de postar ou mandar um dado, pacote em trânsito depois de um problema de entrega).
 - "equipe": falta uma ação da loja que não envolve devolver dinheiro (responder uma pergunta sem resposta, enviar pedido com o prazo vencido ou com data combinada, gerar etiqueta, corrigir troca ou endereço, conferir peça que chegou).
 - "barbara": falta uma decisão de dinheiro da dona (estorno, reembolso, crédito, reenvio sem custo, desconto).
 Cuidados:
 - Rastreio marcando entregue não resolve se DEPOIS da entrega a cliente disse que não recebeu, que o endereço está errado, que veio peça errada, com defeito ou faltando. Nesses casos só é resolvido se a solução (peça certa entregue ou dinheiro devolvido) também estiver provada. Reclamação feita ANTES da entrega registrada fica resolvida pela entrega.
 - Entrega de uma peça não resolve se outra peça do mesmo assunto ainda não chegou ou se há estorno pendente.
-- Devolução com "encaminhada": true em devolucoes_no_painel já segue sozinha na aba Trocas ou Devoluções até a peça chegar e a peça nova, o dinheiro ou o crédito sair, e a cliente já foi avisada do código. Vale também para troca. Ela não segura o caso: se é a única pendência e a cliente não ficou com pergunta sem resposta, a situação é "resolvido", com "falta" vazio.
+- Devolução com "encaminhada": true em devolucoes_no_painel já segue sozinha na aba Trocas ou Devoluções até a peça chegar e a peça nova, o dinheiro ou o crédito sair, e a cliente já foi avisada do código. Vale também para troca. Com "avisada_pelo_botao" na reversa o aviso já saiu e o robô manda o número sozinho quando ela tocar no botão, ninguém precisa enviar nada. Conferir a peça quando chegar, soltar a peça nova e lançar o dinheiro ou crédito são da aba, não deste caso. Ela não segura o caso: se é a única pendência e a cliente não ficou com pergunta sem resposta, a situação é "resolvido", com "falta" vazio.
 - Troca em que a cliente recebeu o link do portal de trocas e só falta ela fazer a solicitação lá: é "resolvido". Não vale se ela disse que o portal não serve para o que ela quer, não funcionou, ou se pediu o dinheiro de volta.
 - Se a cliente mudou de ideia depois do código (não vai mais devolver, quer outra peça ou quer o dinheiro) e a loja ainda não acertou isso, não é resolvido, mesmo com "encaminhada": true.
 - Devolução que chegou na loja sem estorno, crédito ou peça nova não está resolvida.
@@ -572,10 +573,16 @@ export function aprovacoesCumpridas(d) {
     return saiu >= Number(a.valor) - 0.01;
   });
 }
+// Estorno que a Bárbara já aprovou e que só espera a peça voltar: continua na fila dela como aprovado até ser feito, mas
+// não prende o caso (Mel #9519: devolução lançada pelo #10575, por isso casa pelo valor e não pelo número).
+export function aprovadasNaDevolucao(d) {
+  return (d.aprovacoes || []).filter(a => a.status === 'aprovado' && a.categoria === 'estorno' && Number(a.valor) > 0
+    && (d.devolucoes_no_painel || []).some(x => x.encaminhada && x.lista === 'estorno ou crédito' && Math.abs(Number(a.valor) - Number(x.valor)) < 0.01));
+}
 // Fatos que seguram o caso aberto mesmo que a IA diga "resolvido". Sem palavra-chave: só estado gravado no sistema.
 export function travasDoCaso(d) {
   const out = [];
-  const cumpridas = [...aprovacoesCumpridas(d), ...aprovacoesSuperadas(d)];
+  const cumpridas = [...aprovacoesCumpridas(d), ...aprovacoesSuperadas(d), ...aprovadasNaDevolucao(d)];
   for (const a of d.aprovacoes || []) if ((a.status === 'pendente' || a.status === 'aprovado') && !cumpridas.includes(a)) out.push('decisão de dinheiro em aberto');
   for (const x of d.devolucoes_no_painel || []) {
     if (x.lista === 'estorno ou crédito' && x.etapa !== 'concluido' && !x.encaminhada) out.push('estorno ou crédito em aberto no painel');
