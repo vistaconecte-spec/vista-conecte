@@ -22,7 +22,7 @@ import {
   soLeitura, MODELO, DOC_LOG, TEMPLATE_CONTINUIDADE, CATEGORIAS_DINHEIRO,
   SISTEMA, FERRAMENTAS, FERRAMENTAS_SERVIDOR, problemasDoTexto, prometeDinheiro, janelaAberta, revisarResposta,
   semResposta, promessasDaEquipe, pagoPorItem, numerosDePedido, pedidoEhDaCliente, emailsDoTexto, devolucoesDoPainel, codigosNaConversa, reversasDoPedido, prazoDoPedido, logVazio, podeFechar, podeFecharPelaConversa, casoDeDinheiro, semEscapeUnicode, aprovacaoLiberada, novoId,
-  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, comprasRefeitas, aprovacoesCumpridas, marcarEncaminhadas, notaNoPedido,
+  primeiroNome, finalTel, resumoDoCaso, conversaParaAssistente, hojeTexto, brt, metaParaMsg, esperaDaEquipe, PRAZO_RESPOSTA_H, pecasParaConferir, esperaBruta, alertaDaConversa, esperaRespondida, JUIZ_FILA, conversaParaJuiz, lerJuizo, fatosDoSistema, JUIZ_CONFERIR, lerConferir, JUIZ_CASO, lerTriagem, entregasDoCaso, itensAtuais, travasDoCaso, comprasRefeitas, aprovacoesCumpridas, aprovacoesSuperadas, marcarEncaminhadas, notaNoPedido,
 } from '../_casos.js';
 import { variantes, mesclar, enviarTextoDaLoja, enviarArquivoDaLoja, enviarModeloDaLoja } from '../_whatsapp.js';
 import { avisarBarbara } from '../_aviso-barbara.js';
@@ -270,7 +270,7 @@ async function abrirCaso(env, { caso_id, wa_id, pedido }, agora = Date.now()) {
   const devolucoes = listas ? devolucoesDoPainel(doc('retorno'), doc('estorno'), daCli) : null;
   // Caso 727 (11/11/2026): a cliente já postou a peça? e a peça nova foi lançada na Shopify como pedido de troca?
   const reversas = listas ? reversasDoPedido(doc('reversas-resultado'), doc('rastreio-trocas'), daCli, codigosNaConversa(msgs)) : null;
-  marcarEncaminhadas(devolucoes, reversas);
+  marcarEncaminhadas(devolucoes, reversas, msgs, agora);
   const trocasShopify = await pedidosDeTroca(env, pedidos.filter(p => p.da_cliente).map(p => p.numero)).catch(() => null);
   const log = await lerLog(env);
   const id = caso && caso.id;
@@ -290,7 +290,7 @@ async function abrirCaso(env, { caso_id, wa_id, pedido }, agora = Date.now()) {
     reversas_do_pedido: reversas,
     pedidos_de_troca_na_shopify: trocasShopify,
     feito_pelo_painel: id ? log.acoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ tipo: a.tipo, em: a.em, texto: String(a.texto || '').slice(0, 200) })) : [],
-    aprovacoes: id ? log.aprovacoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ id: a.id, pedido: a.pedido, criado_em: a.criado_em, categoria: a.categoria, valor: a.valor, status: a.status, nota: a.nota || null })) : [],
+    aprovacoes: id ? log.aprovacoes.filter(a => Number(a.caso_id) === Number(id)).map(a => ({ id: a.id, pedido: a.pedido, criado_em: a.criado_em, categoria: a.categoria, valor: a.valor, status: a.status, automatica: /leitura automática/.test(String(a.motivo || '')), nota: a.nota || null })) : [],
     pode_fechar: id ? podeFechar(id, log) : { ok: false, motivo: 'sem caso' },
   };
 }
@@ -837,7 +837,9 @@ async function triar(env, casoId) {
   const { wa_id, pode_fechar, janela_24h, conversa_fonte, ...resto } = d;
   // Estorno já pago não pode aparecer para a IA como pendente: ela pedia para recusar e não estornar duas vezes (#9230).
   const cumpridas = aprovacoesCumpridas(d).map(x => x.id);
-  resto.aprovacoes = (d.aprovacoes || []).map(({ id, ...x }) => cumpridas.includes(id) ? { ...x, status: 'feito, estorno confirmado no Mercado Pago' } : x);
+  const superadas = aprovacoesSuperadas(d).map(x => x.id);
+  resto.aprovacoes = (d.aprovacoes || []).map(({ id, automatica, ...x }) => cumpridas.includes(id) ? { ...x, status: 'feito, estorno confirmado no Mercado Pago' }
+    : superadas.includes(id) ? { ...x, status: 'já respondida, segue na aba Trocas ou Devoluções' } : x);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -849,7 +851,7 @@ async function triar(env, casoId) {
   const lido = lerTriagem(((j && j.content) || []).filter(b => b.type === 'text').map(b => b.text).join(''));
   if (!lido) return { erro: 'resposta da IA sem JSON' };
   return { caso_id: casoId, ...lido, pedidos: (d.pedidos || []).filter(p => p.da_cliente).map(p => p.numero), entregas,
-    travas: travasDoCaso(d), cumpridas, a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
+    travas: travasDoCaso(d), cumpridas, superadas, a_enviar: (d.pedidos || []).filter(p => p.da_cliente && !p.cancelado_em && p.envio !== 'fulfilled' && /paid/.test(p.pagamento || '')).map(p => p.numero),
     uso: j.usage ? { entrada: j.usage.input_tokens, saida: j.usage.output_tokens } : null };
 }
 
@@ -871,6 +873,23 @@ async function baixarCumpridas(env, casoId, agora = Date.now()) {
   return { ok: true, baixadas: n };
 }
 
+// Tira da fila da Bárbara a pergunta automática que a troca ou devolução já respondeu (25/12/2026). Status próprio: não é
+// decisão dela e não libera mensagem de dinheiro. O robô chama logo depois de fechar o caso.
+async function retirarSuperadas(env, casoId, agora = Date.now()) {
+  if (soLeitura(env)) return { ok: false, so_leitura: true };
+  const ids = aprovacoesSuperadas(await abrirCaso(env, { caso_id: casoId })).map(a => a.id);
+  if (!ids.length) return { ok: true, retiradas: 0 };
+  let n = 0;
+  await mudarDoc(env, DOC_LOG, d => {
+    n = 0;
+    for (const a of d.aprovacoes || []) {
+      if (!ids.includes(a.id) || a.status !== 'pendente') continue;
+      a.status = 'retirada'; a.retirada_em = new Date(agora).toISOString(); a.nota_retirada = 'pergunta automática, já segue na aba Trocas ou Devoluções'; n++;
+    }
+  }, logVazio);
+  return { ok: true, retiradas: n };
+}
+
 // Caso de dinheiro pelo botão da equipe (10/12/2026): a Marcelly via que tinha acabado, não conseguia fechar e escrevia para
 // a Bárbara. Agora o sistema confere na hora com as mesmas duas leituras e travas da rotina e fecha, ou diz o que falta.
 async function conferirEFechar(env, casoId, agora = Date.now()) {
@@ -882,6 +901,7 @@ async function conferirEFechar(env, casoId, agora = Date.now()) {
     return { ok: false, erro: 'Ainda não acabou. ' + (ruim.falta ? 'Falta ' + ruim.falta.charAt(0).toLowerCase() + ruim.falta.slice(1) : (ruim.travas || []).join('; ') || 'o sistema ainda não tem a prova de que está resolvido.') };
   }
   await baixarCumpridas(env, casoId, agora);
+  await retirarSuperadas(env, casoId, agora);
   await sb(env).send('PATCH', `wati_sac_casos?id=eq.${casoId}&status=eq.aberto`, { status: 'resolvido', atualizado_at: new Date(agora).toISOString() }, 'return=minimal');
   await registrar(env, { caso_id: casoId, tipo: 'fechar', texto: 'Conferido pelo sistema e fechado pelo botão da equipe. ' + leituras[0].prova, em: new Date(agora).toISOString() });
   return { ok: true, feito: 'caso fechado' };
@@ -903,7 +923,7 @@ export async function onRequestGet({ request, env }) {
     if (u.searchParams.get('valor_estorno')) return J(await valorDoEstorno(env, u.searchParams.get('valor_estorno')));
     if (u.searchParams.get('estornos')) return J(await estornosDaBarbara(env));
     if (u.searchParams.get('aprovacoes')) {
-      return J({ so_leitura: soLeitura(env), aprovacoes: log.aprovacoes.slice(-60).reverse() });
+      return J({ so_leitura: soLeitura(env), aprovacoes: log.aprovacoes.filter(a => a.status !== 'retirada').slice(-60).reverse() });
     }
     // contagem no botão "Casos em aberto" já ao abrir a aba (Bárbara, 30/10/2026); só os ids, leve
     const casosAbertos = await sb(env).get('wati_sac_casos?status=eq.aberto&select=id&limit=1000').then(l => l.length).catch(() => null);
@@ -929,6 +949,7 @@ export async function onRequestPost({ request, env }) {
     }
     if (b.acao === 'triar') return J(ehNum(b.caso_id) ? await triar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'baixar_cumpridas') return J(ehNum(b.caso_id) ? await baixarCumpridas(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
+    if (b.acao === 'retirar_superadas') return J(ehNum(b.caso_id) ? await retirarSuperadas(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'conferir_fechar') return J(ehNum(b.caso_id) ? await conferirEFechar(env, Number(b.caso_id)) : { erro: 'informe caso_id' });
     if (b.acao === 'executar') return J(await executar(env, b));
     if (b.acao === 'decidir') return J(await decidir(env, b));

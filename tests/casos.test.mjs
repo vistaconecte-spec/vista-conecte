@@ -584,6 +584,25 @@ console.log('\nTriagem automática dos casos abertos (09/12/2026)');
     ok('peça que chegou, código não entregue ou sem valor continuam segurando', [trava({}, { postado: true, chegou_na_loja: true }), trava({ chegou_em: '2026-12-09' }, { postado: true }),
       trava({}, {}), trava({ valor: 0 }, { postado: true }), trava({ codigo: null }, { postado: true })], [1, 1, 1, 1, 1]);
   }
+  {
+    // 25/12/2026: troca com a reversa enviada também não segura o caso
+    const agora = Date.parse('2026-12-25T16:00:00Z');
+    const troca = x => ({ lista: 'troca ou devolução', pedido: '#10051', status: 'pendente', codigo: '77', criado_em: '2026-12-18T10:00:00Z', ...x });
+    const trava = (x, r, m) => C.travasDoCaso({ devolucoes_no_painel: C.marcarEncaminhadas([troca(x)], [{ codigo: '77', gerado_em: '2026-12-25T15:26:00Z', ...r }], m, agora) }).length;
+    const aviso = (em, n = '10051') => [{ role: 'assistant', created_at: em, texto: `Oii, a autorização de postagem nos Correios da sua solicitação do pedido nº ${n} está pronta.` }];
+    ok('troca com código entregue, postada ou avisada pelo botão não segura', [trava({}, { cliente_recebeu_codigo: true }), trava({}, { postado: true }), trava({}, {}, aviso('2026-12-25T15:30:00Z'))], [0, 0, 0]);
+    ok('aviso de código antigo ou de outro pedido não vale', [trava({}, {}, aviso('2026-12-20T15:30:00Z')), trava({}, {}, aviso('2026-12-25T15:30:00Z', '100510'))], [1, 1]);
+    ok('troca sem código, recusada, que chegou ou com código vencido segura', [trava({ codigo: null }, { postado: true }), trava({ recusada: true }, { postado: true }), trava({ chegou_na_loja: true }, { postado: true }),
+      trava({}, { cliente_recebeu_codigo: true, codigo_vence_em: '2026-12-20T00:00:00Z' })], [1, 1, 1, 1]);
+    ok('vencido mas já postado não segura', trava({}, { postado: true, codigo_vence_em: '2026-12-20T00:00:00Z' }), 0);
+    const apv = x => ({ id: 'p', automatica: true, status: 'pendente', categoria: 'estorno', pedido: '10051', valor: 90, criado_em: '2026-12-24T10:00:00Z', ...x });
+    const sup = (a, dev) => C.aprovacoesSuperadas({ aprovacoes: [apv(a)], devolucoes_no_painel: [dev] }).length;
+    const dv = x => ({ lista: 'estorno ou crédito', pedido: '#10051', valor: 90, encaminhada: true, criado_em: '2026-12-10T10:00:00Z', ...x });
+    ok('pergunta automática respondida pela devolução ou pelo pedido de troca sai', [sup({}, dv({})), sup({ valor: 200 }, dv({ criado_em: '2026-12-24T12:00:00Z' })),
+      sup({}, troca({ encaminhada: true, pedido_de_troca: '#10994', atualizado_em: '2026-12-25T14:50:00Z' }))], [1, 1, 1]);
+    ok('pedido de pessoa, valor diferente, troca antiga, peça que chegou e outro pedido ficam', [sup({ automatica: false }, dv({})), sup({ valor: 200 }, dv({})),
+      sup({}, troca({ encaminhada: true, pedido_de_troca: '#10620', atualizado_em: '2026-12-14T00:00:00Z' })), sup({}, dv({ encaminhada: undefined })), sup({ pedido: '9' }, dv({})), sup({ status: 'aprovado' }, dv({}))], [0, 0, 0, 0, 0, 0]);
+  }
   ok('prazo vencido sem envio segura', C.travasDoCaso({ pedidos: [{ numero: '#1', da_cliente: true, envio: 'não enviado', prazo: { passou_do_prazo: true } }] }).length, 1);
   ok('tudo resolvido não segura', C.travasDoCaso({ aprovacoes: [{ status: 'feito' }], devolucoes_no_painel: [{ lista: 'estorno ou crédito', etapa: 'concluido' }, { lista: 'troca ou devolução', status: 'resolvido' }], pedidos: [{ da_cliente: true, envio: 'fulfilled' }] }), []);
 }
