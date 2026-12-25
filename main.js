@@ -1381,6 +1381,13 @@ function buildSidebar() {
   trcItem.onclick = () => abrirTrocas(trcItem);
   nav.appendChild(trcItem);
 
+  // Botão Pacotes parados: o que travou na transportadora e a acareação de cada um (Bárbara, 25/12/2026)
+  const pacItem = document.createElement('div');
+  pacItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__pacotes__' ? ' active' : '');
+  pacItem.innerHTML = '<i class="ti ti-package-off"></i> PACOTES PARADOS';
+  pacItem.onclick = () => abrirPacotes(pacItem);
+  nav.appendChild(pacItem);
+
   // Botão Frete — consulta, cobrado x custo real, regras vigentes (mesma senha do Financeiro)
   const frtItem = document.createElement('div');
   frtItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__frete__' ? ' active' : '');
@@ -1725,7 +1732,7 @@ function igCarregarFrame() {
 function abrirInstagram(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -1773,7 +1780,7 @@ function notasCarregarFrame(recarregar) {
 function abrirNotas(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2511,7 +2518,7 @@ function devEstornoFeito(ids) {
 function abrirTrocas(item, secao) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2557,7 +2564,7 @@ const ATD_SUB_INICIAL = 'whats';
 function abrirAtendimento(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2600,10 +2607,213 @@ function atdLock() {
 
 // ── Frete — consulta, cobrado x custo real e regras vigentes (mesma senha do Financeiro) ──
 // Aba própria a pedido da Bárbara (19/09/2026): antes era uma pílula dentro do Atendimento.
+// ── PACOTES PARADOS (Bárbara, 25/12/2026: "uma parte no sistema que cuide desses casos parados com os Correios,
+// para a gente abrir a acareação e fazer um acompanhamento") ───────────────────────────────────────
+// Duas linhas no Supabase, uma para cada dono, para robô e pessoa nunca gravarem por cima um do outro:
+//   hist:pacotes-parados  só o robô escreve (Desktop/claude/pacotes-parados/pacotes.py lê o rastreio)
+//   pacotes-acomp         só esta tela escreve: acareação, protocolo, respostas e fechamento
+// A tela junta as duas pelo código de rastreio. Nada aqui fala com a cliente nem mexe em dinheiro.
+const PAC_ETAPAS = [
+  ['abrir',   'Parou',              'abrir a acareação',                  '#dc2626'],
+  ['aberta',  'Acareação aberta',   'cobrar a resposta no prazo',         '#e0892b'],
+  ['perda',   'Perda confirmada',   'reenviar e pedir a indenização',     '#7f1d1d'],
+  ['volta',   'Voltando para a loja', 'acertar o endereço e reenviar',      '#5b8def'],
+  ['andou',   'Voltou a andar',     'só acompanhar até chegar',           '#2f9e8f'],
+];
+const PAC_PRAZO_UTEIS = 3; // prazo que os Correios dão para responder
+let _pacLeitura = null;    // última leitura do robô; { erro } quando não deu para ler
+function pacGetConfig() { return loadLocal('vc:pacotes-acomp') || { itens: [], updated_at: null }; }
+function pacSalvar(cfg) {
+  cfg.updated_at = new Date().toISOString();
+  saveLocal('vc:pacotes-acomp', cfg);
+  clearTimeout(window._pacSaveTimer);
+  window._pacSaveTimer = setTimeout(() => {
+    salvarListaCompartilhada('pacotes-acomp', 'itens', cfg).then(final => { if (final) pacRender(); }).catch(() => {});
+  }, 900);
+}
+// Data em que vence um prazo de n dias úteis (fim de semana, Natal e Ano Novo não contam)
+function pacSomaUteis(iso, n) {
+  const d = new Date(iso);
+  while (n > 0) {
+    d.setDate(d.getDate() + 1);
+    const md = (d.getMonth() + 1) + '-' + d.getDate();
+    if (d.getDay() !== 0 && d.getDay() !== 6 && md !== '12-25' && md !== '1-1') n--;
+  }
+  return d;
+}
+// Junta a leitura do robô com o que foi anotado e diz em que coluna o pacote fica. null = não precisa de ninguém.
+function pacEtapa(p, a) {
+  if (a && a.resolvido_em) return 'resolvido';
+  if (p && ['entregue', 'cancelada'].includes(p.estado)) return a ? 'resolvido' : null;
+  if ((a && a.perda_em) || (p && p.estado === 'perda')) return 'perda';
+  if (p && ['volta', 'voltou'].includes(p.estado)) return 'volta'; // chegou na loja também: a cliente segue sem a peça
+  const mexeu = p && ['andando', 'retirar'].includes(p.estado);
+  if (a && a.aberta_em) return mexeu && String(p.desde) > String(a.aberta_em) ? 'andou' : 'aberta';
+  return p && ['parado', 'sem_leitura'].includes(p.estado) ? 'abrir' : null;
+}
+function pacJuntar(leitura, cfg) {
+  const lidos = new Map(((leitura && leitura.itens) || []).map(p => [p.codigo, p]));
+  const anot = new Map((cfg.itens || []).map(a => [a.id, a]));
+  return [...new Set([...lidos.keys(), ...anot.keys()])].map(cod => {
+    const p = lidos.get(cod), a = anot.get(cod);
+    return { ...(a && a.foto), ...p, codigo: cod, a: a || null, etapa: pacEtapa(p, a) };
+  }).filter(x => x.etapa);
+}
+function pacTextoChamado(x) {
+  const dia = v => v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+  const reais = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `Solicito a localização do objeto ${x.codigo}, postado para ${x.cidade || 'o destino'} com etiqueta de ${dia(x.etiqueta_em)}. `
+    + (x.estado === 'sem_leitura' ? 'O objeto não tem nenhuma leitura no rastreio até hoje. ' : `A última movimentação é de ${dia(x.desde)} (${x.texto}) e desde então o rastreio não foi atualizado. `)
+    + `Conteúdo: ${(x.pecas || []).join(', ')}. Valor da mercadoria: ${reais(x.valor)}. `
+    + 'Peço a verificação do objeto e, caso não seja localizado, o registro de extravio com a indenização.';
+}
+function pacCartaoHtml(x) {
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const dia = v => v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
+  const cod = String(x.codigo).replace(/[^A-Z0-9]/g, ''), a = x.a || {};
+  const btn = (acao, ico, txt, sec) => `<button class="trc-btn${sec ? ' trc-btn-sec' : ''}" onclick="pacAcao('${cod}','${acao}',this)"><i class="ti ${ico}"></i> ${txt}</button>`;
+  const chamado = x.transportadora === 'Correios' ? 'acareação' : 'chamado'; // acareação só existe nos Correios
+  const vence = x.etapa === 'aberta' ? new Date(a.prazo_em || pacSomaUteis(a.aberta_em, PAC_PRAZO_UTEIS)) : null;
+  const passou = vence && vence < new Date();
+  const link = x.transportadora === 'Mandaê' ? `https://rastreae.com.br/resultado/${cod}`
+    : `https://rastreio.frenet.com.br/${x.transportadora === 'Loggi' ? 'LOG' : 'COR'}/${cod}`;
+  const acoes = {
+    abrir: btn('aberta', 'ti-message-report', chamado === 'acareação' ? 'abri a acareação' : 'abri o chamado') + btn('copiar', 'ti-copy', 'copiar texto do chamado', true) + btn('nota', 'ti-message', 'anotar', true) + btn('resolvido', 'ti-check', 'já resolvi', true),
+    aberta: btn('nota', 'ti-message', 'anotar resposta') + btn('perda', 'ti-alert-triangle', 'confirmaram a perda', true) + btn('copiar', 'ti-copy', 'copiar texto do chamado', true) + btn('resolvido', 'ti-check', 'resolvido', true),
+    perda: btn('resolvido', 'ti-check', 'reenviei e pedi a indenização') + btn('nota', 'ti-message', 'anotar', true) + btn('copiar', 'ti-copy', 'copiar texto do chamado', true),
+    volta: btn('nota', 'ti-message', 'anotar') + btn('resolvido', 'ti-check', 'já reenviei', true),
+    andou: btn('resolvido', 'ti-check', 'resolvido', true) + btn('nota', 'ti-message', 'anotar', true),
+    resolvido: a.resolvido_em ? btn('reabrir', 'ti-arrow-back-up', 'reabrir', true) : '',
+  }[x.etapa] || '';
+  const notas = (a.notas || []).slice(-3).map(n => `<div class="trc-dica">${dia(n.em)} ${esc(n.texto)}</div>`).join('');
+  return `<div class="trc-card${x.etapa === 'resolvido' ? ' trc-fechada' : ''}" style="border-left-color:${passou || x.cobrando ? '#dc2626' : (PAC_ETAPAS.find(e => e[0] === x.etapa) || [])[3] || '#9ca3af'}">
+    <div class="trc-topo"><b>${esc(x.cliente) || 'Cliente'}</b>${x.dias != null && x.etapa !== 'resolvido' ? `<span class="trc-dias" style="background:${x.dias >= 10 ? '#dc2626' : '#e0892b'}">${x.dias} ${x.dias === 1 ? 'dia útil' : 'dias úteis'}</span>` : ''}</div>
+    <div class="trc-ped">#${esc(x.pedido)} · ${esc(x.cidade)}</div>
+    <div class="trc-ped">${esc(x.transportadora)} <a class="trc-link" target="_blank" rel="noopener" href="${link}">${cod}</a></div>
+    <div class="trc-prods">${(x.pecas || []).slice(0, 4).map(esc).join('<br>')}</div>
+    <div class="trc-ped">${x.estado === 'sem_leitura' ? `etiqueta de ${dia(x.etiqueta_em)}, nunca teve leitura` : `última leitura ${dia(x.desde)}: ${esc(x.texto)}`}</div>
+    ${x.estornado ? '<div class="trc-ped"><b>pedido já estornado, falta só a indenização</b></div>' : ''}
+    ${x.cobrando ? `<div class="trc-aviso" style="color:#b91c1c;margin-top:5px">cliente com caso aberto no atendimento</div>` : ''}
+    ${a.aberta_em ? `<div class="trc-aviso" style="margin-top:5px">${chamado} de ${dia(a.aberta_em)}${a.protocolo ? `, protocolo ${esc(a.protocolo)}` : ', sem protocolo anotado'}</div>` : ''}
+    ${vence ? `<div class="trc-aviso" style="color:${passou ? '#b91c1c' : 'var(--text-sec)'}">${passou ? `resposta venceu em ${dia(vence)}, cobrar` : `resposta até ${dia(vence)}`}</div>` : ''}
+    ${notas}
+    <div class="trc-acao" style="margin-top:7px">${acoes}</div>
+  </div>`;
+}
+function pacRender() {
+  const board = document.getElementById('pac-board');
+  if (!board) return;
+  const aviso = document.getElementById('pac-aviso'), resumo = document.getElementById('pac-resumo');
+  const lida = _pacLeitura && !_pacLeitura.erro && _pacLeitura.lido_em ? new Date(_pacLeitura.lido_em) : null;
+  // Leitura velha ou que falhou aparece escrita: quadro vazio não pode parecer "está tudo andando"
+  aviso.textContent = !_pacLeitura ? '' : _pacLeitura.erro ? 'Não consegui ler o rastreio agora. O quadro pode estar incompleto.'
+    : !lida ? 'O robô ainda não fez a primeira leitura.'
+    : Date.now() - lida > 12 * 3600e3 ? `O rastreio não é lido desde ${lida.toLocaleString('pt-BR')}. Confira se o notebook está ligado.` : '';
+  aviso.style.display = aviso.textContent ? '' : 'none';
+  const todos = pacJuntar(_pacLeitura, pacGetConfig());
+  const peso = x => (x.cobrando ? 1000 : 0) + (Number(x.dias) || 0);
+  board.innerHTML = PAC_ETAPAS.map(([k, rotulo, passo, cor]) => {
+    const da = todos.filter(x => x.etapa === k).sort((p, q) => peso(q) - peso(p));
+    return `<div class="trc-col">
+      <div class="trc-col-topo" style="border-top-color:${cor}"><span>${rotulo}</span><b>${da.length}</b></div>
+      <div class="trc-col-passo">${passo}</div>
+      ${da.map(pacCartaoHtml).join('') || '<div class="trc-vazio">nada aqui</div>'}
+    </div>`;
+  }).join('');
+  const feitos = todos.filter(x => x.etapa === 'resolvido' && x.a).sort((p, q) => String(q.a.resolvido_em || q.a.atualizado_em || '').localeCompare(String(p.a.resolvido_em || p.a.atualizado_em || '')));
+  const box = document.getElementById('pac-feitos');
+  box.style.display = feitos.length ? '' : 'none';
+  box.innerHTML = `<summary>Resolvidos (${feitos.length})</summary><div class="trc-board" style="margin-top:8px">${feitos.slice(0, 30).map(pacCartaoHtml).join('')}</div>`;
+  const abrir = todos.filter(x => x.etapa === 'abrir').length, esperando = todos.filter(x => x.etapa === 'aberta').length;
+  resumo.textContent = `${abrir} para abrir · ${esperando} esperando resposta${lida ? ' · rastreio lido ' + lida.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}`;
+}
+async function pacAtualizar() {
+  pacRender();
+  const r = await carregarNuvem('hist:pacotes-parados');
+  _pacLeitura = r === undefined ? { ...(_pacLeitura || {}), erro: true } : (r || { itens: [] });
+  const meu = await carregarNuvem('pacotes-acomp');
+  if (meu) saveLocal('vc:pacotes-acomp', mesclarListas('itens', meu, pacGetConfig()));
+  pacRender();
+}
+function pacAcao(cod, acao, el) {
+  const x = pacJuntar(_pacLeitura, pacGetConfig()).find(p => p.codigo === cod);
+  if (!x) return;
+  if (acao === 'copiar') {
+    navigator.clipboard.writeText(pacTextoChamado(x)).then(() => { if (el) el.textContent = 'copiado'; setTimeout(pacRender, 1200); }, () => prompt('Copie o texto:', pacTextoChamado(x)));
+    return;
+  }
+  const cfg = pacGetConfig(), agora = new Date().toISOString();
+  let t = cfg.itens.find(i => i.id === cod);
+  if (acao === 'aberta') {
+    const prot = prompt(`Número do protocolo do pedido #${x.pedido} (pode deixar em branco e anotar depois):`, '');
+    if (prot === null) return;
+    t = t || pacNovo(cfg, x);
+    t.aberta_em = agora; t.protocolo = prot.trim(); t.prazo_em = pacSomaUteis(agora, PAC_PRAZO_UTEIS).toISOString();
+  } else if (acao === 'nota') {
+    const txt = prompt(`O que responderam sobre o pedido #${x.pedido}?`, '');
+    if (!txt || !txt.trim()) return;
+    t = t || pacNovo(cfg, x);
+    t.notas = [...(t.notas || []), { em: agora, texto: txt.trim().slice(0, 300) }];
+  } else if (acao === 'perda') {
+    if (!confirm(`A transportadora confirmou a perda do pacote do pedido #${x.pedido}?`)) return;
+    t = t || pacNovo(cfg, x); t.perda_em = agora;
+  } else if (acao === 'resolvido') {
+    if (!confirm(`Marcar o pacote do pedido #${x.pedido} como resolvido?\n\nEle sai do quadro e fica em Resolvidos.`)) return;
+    t = t || pacNovo(cfg, x); t.resolvido_em = agora;
+  } else if (acao === 'reabrir' && t) {
+    t.resolvido_em = null;
+  } else return;
+  carimbarItem(t);
+  pacSalvar(cfg);
+  pacRender();
+}
+// A foto guarda os dados do pacote no dia: o cartão continua inteiro mesmo quando o robô para de listar o código
+function pacNovo(cfg, x) {
+  const { a, etapa, ...foto } = x;
+  const t = { id: x.codigo, criado_em: new Date().toISOString(), foto, notas: [] };
+  cfg.itens.push(t);
+  return t;
+}
+function abrirPacotes(item) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (item) item.classList.add('active');
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+    clearTimeout(saveTimer); salvarModelo();
+  }
+  estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
+  modeloAtual = '__pacotes__';
+  location.hash = 'pacotes';
+  document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">PACOTES PARADOS</span>';
+  document.getElementById('model-sub').textContent = '';
+  document.getElementById('topbar-actions').style.display = 'none';
+  document.getElementById('tabs-modelo').style.display = 'none';
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-pacotes').classList.add('active');
+  document.body.classList.add('precos-mode');
+  const ok = sessionStorage.getItem('fin-ok') === '1';
+  document.getElementById('pac-gate').style.display = ok ? 'none' : '';
+  document.getElementById('pac-content').style.display = ok ? '' : 'none';
+  if (ok) pacAtualizar(); else setTimeout(() => document.getElementById('pac-senha')?.focus(), 60);
+  closeSidebar();
+}
+async function pacUnlock() {
+  const v = document.getElementById('pac-senha').value;
+  if (await conferirSenha(v) === 'dona') {
+    sessionStorage.setItem('fin-ok', '1');
+    document.getElementById('pac-erro').textContent = '';
+    document.getElementById('pac-senha').value = '';
+    document.getElementById('pac-gate').style.display = 'none';
+    document.getElementById('pac-content').style.display = '';
+    pacAtualizar();
+  } else {
+    document.getElementById('pac-erro').textContent = 'Senha incorreta';
+  }
+}
+
 function abrirFrete(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -5038,7 +5248,7 @@ function flxPopularMeses() {
 function abrirFluxo(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -17922,7 +18132,7 @@ function iniciarApp() {
   _appIniciado = true;
 
 const _hashKey = location.hash.replace('#', '');
-const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', instagram: '__instagram__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
+const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', instagram: '__instagram__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', pacotes: '__pacotes__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
 modeloAtual = _ESPECIAIS[_hashKey] || ((_hashKey && MODELOS[_hashKey]) ? _hashKey : '__dashboard__');
 // Perfis de oficina não escolhem tela: entram direto na aba deles e ficam nela
 if (ehPerfilCorte())     modeloAtual = '__corte__';
@@ -17954,6 +18164,8 @@ if (modeloAtual === '__confeccao__') {
   abrirAtendimento(null); // restaura a aba Atendimento após F5
 } else if (modeloAtual === '__trocas__') {
   abrirTrocas(null); // restaura a aba Trocas após F5
+} else if (modeloAtual === '__pacotes__') {
+  abrirPacotes(null); // restaura a aba Pacotes parados após F5
 } else if (modeloAtual === '__frete__') {
   abrirFrete(null); // restaura a aba Frete após F5
 } else if (modeloAtual === '__modelagem__') {
@@ -17979,6 +18191,7 @@ const _renderInicial = () => {
   else if (modeloAtual === '__fluxo__') { if (sessionStorage.getItem('fin-ok') === '1') renderFluxo(); }
   else if (modeloAtual === '__atendimento__') { if (sessionStorage.getItem('fin-ok') === '1') atdShowSub(ATD_SUB_INICIAL); }
   else if (modeloAtual === '__trocas__') { if (sessionStorage.getItem('fin-ok') === '1') trcAtualizar(); }
+  else if (modeloAtual === '__pacotes__') { if (sessionStorage.getItem('fin-ok') === '1') pacAtualizar(); }
   else if (modeloAtual === '__frete__') { if (sessionStorage.getItem('fin-ok') === '1') frtCarregarMes(); }
   else if (modeloAtual === '__modelagem__') { if (sessionStorage.getItem('mdl-ok') === '1') mdlCarregarLista(); }
   else renderModelo(modeloAtual);
