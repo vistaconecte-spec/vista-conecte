@@ -602,6 +602,7 @@ console.log('\nTriagem automática dos casos abertos (09/12/2026)');
       sup({}, troca({ encaminhada: true, pedido_de_troca: '#10994', atualizado_em: '2026-12-25T14:50:00Z' }))], [1, 1, 1]);
     const aprov = (v, e = true) => C.travasDoCaso({ aprovacoes: [apv({ status: 'aprovado', automatica: false, pedido: '9519', valor: v })], devolucoes_no_painel: [dv({ encaminhada: e })] }).length;
     ok('estorno já aprovado esperando a peça não segura; valor diferente ou peça na loja segura', [aprov(90), aprov(70), aprov(90, false)], [0, 1, 2]);
+    ok('devolução lançada pela troca que cita o pedido original', [sup({ pedido: '9519' }, dv({ motivo: 'Pago no pedido #9519 (troca)' })), sup({ pedido: '951' }, dv({ motivo: 'Pago no pedido #9519' }))], [1, 0]);
     ok('pedido de pessoa, valor diferente, troca antiga, peça que chegou e outro pedido ficam', [sup({ automatica: false }, dv({})), sup({ valor: 200 }, dv({})),
       sup({}, troca({ encaminhada: true, pedido_de_troca: '#10620', atualizado_em: '2026-12-14T00:00:00Z' })), sup({}, dv({ encaminhada: undefined })), sup({ pedido: '9' }, dv({})), sup({ status: 'aprovado' }, dv({}))], [0, 0, 0, 0, 0, 0]);
   }

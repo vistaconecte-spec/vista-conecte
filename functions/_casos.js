@@ -507,7 +507,8 @@ export function aprovacoesSuperadas(d) {
   const num = v => String(v || '').replace(/\D/g, '');
   return (d.aprovacoes || []).filter(a => a.automatica && a.status === 'pendente' && num(a.pedido) && a.criado_em
     && (d.devolucoes_no_painel || []).some(x => {
-      if (!x.encaminhada || num(x.pedido) !== num(a.pedido)) return false;
+      // a devolução pode ter sido lançada pelo pedido de troca e citar o original (Mel, #10575 e #9519)
+      if (!x.encaminhada || (num(x.pedido) !== num(a.pedido) && !(String(x.motivo || '').match(/#\d{4,}/g) || []).some(n => num(n) === num(a.pedido)))) return false;
       const depois = v => Date.parse(v || '') >= Date.parse(a.criado_em);
       if (x.lista !== 'estorno ou crédito') return depois(x.criado_em) || (!!x.pedido_de_troca && depois(x.atualizado_em));
       return depois(x.criado_em) || (Number(a.valor) > 0 && Math.abs(Number(a.valor) - Number(x.valor)) < 0.01);
