@@ -38,8 +38,12 @@ async function pulsoEm(env) {
 }
 const mandarTexto = (env, tel, texto) => enviarModeloDaLoja(env, tel, TEMPLATE_ALERTA, [limpar(texto, MAX_TEXTO)]);
 
-/** { via: 'audio' } quando entrou na fila; senão o retorno do envio em texto ({ erro } se falhou). */
-export async function avisarBarbara(env, tel, texto) {
+/**
+ * { via: 'audio' } quando entrou na fila; senão o retorno do envio em texto ({ erro } se falhou).
+ * soTexto: pula o áudio (25/12/2026, Bárbara: a escalada da Vi, cliente xingando ou pedindo pessoa de novo, ela quer em texto).
+ */
+export async function avisarBarbara(env, tel, texto, { soTexto = false } = {}) {
+  if (soTexto) return { ...(await mandarTexto(env, tel, texto)), via: 'texto' };
   try {
     if (notebookVivo(await pulsoEm(env))) { await fila(env, 'POST', '', { texto: limpar(texto) }); return { via: 'audio' }; }
   } catch (e) { console.log('aviso em áudio falhou, vai em texto:', e.message); }
