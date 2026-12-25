@@ -14791,6 +14791,16 @@ async function gerarFicha(keyArg, levaArg) {
   .prod-table th { padding: 6px 4px; }
   .prod-table .total-row td:first-child { text-align: left; letter-spacing: 0.04em; }
 
+  /* ── CORTOU TUDO? (25/12/2026) ──
+     Preenchida em TODA ficha: sem ela, peça a menos virava pergunta no WhatsApp e a leva
+     ficava parada esperando o cortador responder se faltou tecido. */
+  .corte-nota { border: 2px solid #000; border-radius: 3px; padding: 12px 14px; margin-bottom: 18px; font-size: 13px; font-weight: 700; color: #000; page-break-inside: avoid; }
+  .corte-nota .cn-titulo { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; padding-bottom: 6px; margin-bottom: 12px; border-bottom: 1px solid #000; }
+  .corte-nota .cn-linha { display: flex; align-items: flex-end; gap: 9px; }
+  .corte-nota .cn-linha + .cn-linha { margin-top: 15px; }
+  .corte-nota .cn-x { width: 17px; height: 17px; border: 2px solid #000; flex: none; }
+  .corte-nota .cn-risco { border-bottom: 1px solid #000; height: 17px; }
+
   /* ── CROQUIS ── */
   .croqui-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
   .croqui-cell { border: 1px solid #999; min-height: 200px; display: flex; flex-direction: column; justify-content: center; background: #fff; border-radius: 3px; }
@@ -14880,6 +14890,14 @@ async function gerarFicha(keyArg, levaArg) {
         </tr>
       </tfoot>
     </table>
+
+    <!-- Anotação do corte -->
+    <div class="corte-nota">
+      <div class="cn-titulo">ANOTAÇÃO DO CORTE: PREENCHER SEMPRE</div>
+      <div class="cn-linha"><span class="cn-x"></span>CORTOU TUDO</div>
+      <div class="cn-linha"><span class="cn-x"></span>NÃO CORTOU TUDO<span style="margin-left:14px">Quantidade que faltou</span><span class="cn-risco" style="width:80px"></span></div>
+      <div class="cn-linha" style="padding-left:26px">Motivo<span class="cn-risco" style="flex:1"></span></div>
+    </div>
 
     <!-- Croquis -->
     <div class="croqui-grid">
