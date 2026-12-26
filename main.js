@@ -1388,6 +1388,13 @@ function buildSidebar() {
   pacItem.onclick = () => abrirPacotes(pacItem);
   nav.appendChild(pacItem);
 
+  // Botão Reclame Aqui: resposta, brinde e avaliação de cada reclamação (Bárbara, 26/12/2026)
+  const rclItem = document.createElement('div');
+  rclItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__reclame__' ? ' active' : '');
+  rclItem.innerHTML = '<i class="ti ti-speakerphone"></i> RECLAME AQUI';
+  rclItem.onclick = () => abrirReclame(rclItem);
+  nav.appendChild(rclItem);
+
   // Botão Frete — consulta, cobrado x custo real, regras vigentes (mesma senha do Financeiro)
   const frtItem = document.createElement('div');
   frtItem.className = 'nav-item nav-dashboard' + (modeloAtual === '__frete__' ? ' active' : '');
@@ -1732,7 +1739,7 @@ function igCarregarFrame() {
 function abrirInstagram(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -1780,7 +1787,7 @@ function notasCarregarFrame(recarregar) {
 function abrirNotas(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2518,7 +2525,7 @@ function devEstornoFeito(ids) {
 function abrirTrocas(item, secao) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2564,7 +2571,7 @@ const ATD_SUB_INICIAL = 'whats';
 function abrirAtendimento(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2777,7 +2784,7 @@ function pacNovo(cfg, x) {
 function abrirPacotes(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -2809,11 +2816,207 @@ async function pacUnlock() {
     document.getElementById('pac-erro').textContent = 'Senha incorreta';
   }
 }
+// ── RECLAME AQUI (Bárbara, 26/12/2026: "uma aba no sistema para acompanhar esses casos, para marcar ali se o brinde
+// já foi enviado, se o cliente já avaliou ou não, se ele já respondeu ou não") ─────────────────────────
+// Uma linha no Supabase (reclame-aqui). O id é o número da reclamação no site. Nada aqui fala com o cliente,
+// publica resposta ou mexe em dinheiro: a tela só guarda em que pé está cada caso.
+// O brinde é agradecimento: o Reclame Aqui já suspendeu a reputação de empresa acusada de dar vantagem em troca de nota.
+const RCL_ETAPAS = [
+  ['responder', 'Falta responder',     'resolver com o cliente e depois responder', '#dc2626'],
+  ['replica',   'Cliente respondeu',   'a vez é nossa, responder no site',          '#e0892b'],
+  ['mimo',      'Mandar o brinde',     'com cartinha, sem pedir nota em troca',     '#c99a3c'],
+  ['avaliar',   'Esperando avaliação', 'só o cliente pode avaliar ou desativar',    '#5b8def'],
+];
+const RCL_LINK_CLIENTE = 'https://www.reclameaqui.com.br/minha-conta/minhas-reclamacoes/'; // onde o cliente avalia ou desativa
+let _rclErro = false; // a última leitura da nuvem falhou
+function rclGetConfig() { return loadLocal('vc:reclame-aqui') || { itens: [], updated_at: null }; }
+function rclSalvar(cfg) {
+  cfg.updated_at = new Date().toISOString();
+  saveLocal('vc:reclame-aqui', cfg);
+  clearTimeout(window._rclSaveTimer);
+  window._rclSaveTimer = setTimeout(() => {
+    salvarListaCompartilhada('reclame-aqui', 'itens', cfg).then(final => { if (final) rclRender(); }).catch(() => {});
+  }, 900);
+}
+function rclEtapa(t) {
+  if (t.avaliada_em || t.desativada_em) return 'fim';
+  if (!t.respondida) return 'responder';
+  if (t.replica_em) return 'replica';
+  return t.mimo_em || t.sem_mimo ? 'avaliar' : 'mimo';
+}
+// Aplica uma ação no caso e guarda como ele estava, para o "desfazer". Devolve false quando não há o que fazer.
+function rclAplicar(t, acao, dados, agora) {
+  if (acao === 'nota') { t.notas = [...(t.notas || []), { em: agora, texto: dados.texto }]; return true; }
+  if (acao === 'desfazer') {
+    if (!t.anterior) return false;
+    const volta = t.anterior, notas = t.notas;
+    Object.keys(t).forEach(k => delete t[k]);
+    Object.assign(t, volta, { notas });
+    return true;
+  }
+  const { anterior, notas, ...estado } = t;
+  const muda = {
+    respondida: { respondida: true, respondida_em: agora, replica_em: null },
+    replica: { respondida: true, replica_em: agora },
+    mimo: { mimo_em: agora, mimo: dados.mimo, sem_mimo: false },
+    semmimo: { sem_mimo: true },
+    avaliada: { avaliada_em: agora, nota: dados.nota, resolvida: dados.resolvida },
+    desativada: { desativada_em: agora },
+  }[acao];
+  if (!muda) return false;
+  Object.assign(t, muda, { anterior: estado });
+  return true;
+}
+// "8,5" vira 8.5; fora de 0 a 10 ou vazio vira null
+function rclNota(v) {
+  const s = String(v == null ? '' : v).trim().replace(',', '.');
+  return /^\d{1,2}(\.\d+)?$/.test(s) && Number(s) <= 10 ? Number(s) : null;
+}
+function rclCartaoHtml(t) {
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const dia = v => v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }) : '';
+  const id = String(t.id).replace(/\D/g, ''), etapa = rclEtapa(t);
+  const btn = (acao, ico, txt, sec) => `<button class="trc-btn${sec ? ' trc-btn-sec' : ''}" onclick="rclAcao('${id}','${acao}',this)"><i class="ti ${ico}"></i> ${txt}</button>`;
+  const mimo = t.mimo_em ? '' : btn('mimo', 'ti-gift', 'mandei o brinde', etapa !== 'mimo');
+  const fim = btn('avaliada', 'ti-star', 'cliente avaliou', etapa !== 'avaliar') + btn('desativada', 'ti-circle-off', 'desativou', true);
+  const acoes = {
+    responder: btn('respondida', 'ti-message-check', 'respondi no site') + mimo + btn('desativada', 'ti-circle-off', 'desativou', true),
+    replica: btn('respondida', 'ti-message-check', 'respondi no site') + mimo + fim,
+    mimo: mimo + btn('semmimo', 'ti-gift-off', 'sem brinde', true) + btn('replica', 'ti-message', 'cliente respondeu', true) + fim,
+    avaliar: fim + btn('replica', 'ti-message', 'cliente respondeu', true) + btn('link', 'ti-copy', 'copiar link do cliente', true),
+    fim: '',
+  }[etapa] + btn('nota', 'ti-pencil', 'anotar', true) + (t.anterior ? btn('desfazer', 'ti-arrow-back-up', 'desfazer', true) : '');
+  const marca = (sim, txt) => `<span style="color:${sim ? '#2f7d4f' : 'var(--text-sec)'};font-weight:${sim ? 700 : 400};white-space:nowrap"><i class="ti ${sim ? 'ti-circle-check' : 'ti-circle'}"></i> ${txt}</span>`;
+  const dias = t.reclamada_em ? Math.floor((Date.now() - new Date(t.reclamada_em)) / 864e5) : null;
+  const cor = etapa === 'fim' ? (t.desativada_em || t.nota >= 6 ? '#2f9e8f' : '#9ca3af') : RCL_ETAPAS.find(e => e[0] === etapa)[3];
+  const site = /^[\w-]+$/.test(t.cod || '') ? `https://www.reclameaqui.com.br/area-da-empresa/reclamacoes/${t.cod}` : 'https://www.reclameaqui.com.br/area-da-empresa/reclamacoes/todas/';
+  return `<div class="trc-card${etapa === 'fim' ? ' trc-fechada' : ''}" style="border-left-color:${cor}">
+    <div class="trc-topo"><b>${esc(t.cliente) || 'Cliente'}</b>${etapa === 'responder' && dias != null ? `<span class="trc-dias" style="background:${dias >= 5 ? '#dc2626' : '#e0892b'}">${dias} ${dias === 1 ? 'dia' : 'dias'}</span>` : ''}</div>
+    <div class="trc-ped">${t.pedido ? '#' + esc(t.pedido) : 'pedido não localizado'}${t.cidade ? ' · ' + esc(t.cidade) : ''}</div>
+    <div class="trc-ped">reclamou em ${dia(t.reclamada_em)} <a class="trc-link" target="_blank" rel="noopener" href="${site}">${id}</a></div>
+    <div class="trc-prods">${esc(t.titulo)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;margin-top:6px">
+      ${marca(t.respondida, 'respondida' + (t.respondida_em ? ' ' + dia(t.respondida_em) : ''))}
+      ${marca(t.mimo_em, t.mimo_em ? 'brinde ' + dia(t.mimo_em) : t.sem_mimo ? 'sem brinde' : 'brinde')}
+      ${marca(t.avaliada_em, t.avaliada_em ? `avaliou${t.nota != null ? ', nota ' + String(t.nota).replace('.', ',') : ''}` : 'avaliou')}
+    </div>
+    ${t.mimo ? `<div class="trc-dica">enviado: ${esc(t.mimo)}</div>` : ''}
+    ${t.avaliada_em && t.resolvida != null ? `<div class="trc-dica">marcou como ${t.resolvida ? 'resolvida' : 'não resolvida'}</div>` : ''}
+    ${t.desativada_em ? `<div class="trc-dica">desativada em ${dia(t.desativada_em)}</div>` : ''}
+    ${(t.notas || []).slice(-3).map(n => `<div class="trc-dica">${dia(n.em)} ${esc(n.texto)}</div>`).join('')}
+    <div class="trc-acao" style="margin-top:7px">${acoes}</div>
+  </div>`;
+}
+function rclRender() {
+  const board = document.getElementById('rcl-board');
+  if (!board) return;
+  const aviso = document.getElementById('rcl-aviso');
+  aviso.textContent = _rclErro ? 'Não consegui ler os casos agora. O quadro pode estar desatualizado.' : '';
+  aviso.style.display = _rclErro ? '' : 'none';
+  const todos = rclGetConfig().itens || [], data = t => String(t.reclamada_em || '');
+  const da = k => todos.filter(t => rclEtapa(t) === k);
+  // Quem espera resposta há mais tempo vem primeiro; nas outras colunas, a reclamação mais nova
+  board.innerHTML = RCL_ETAPAS.map(([k, rotulo, passo, cor]) => {
+    const lista = da(k).sort((p, q) => k === 'responder' ? data(p).localeCompare(data(q)) : data(q).localeCompare(data(p)));
+    return `<div class="trc-col">
+      <div class="trc-col-topo" style="border-top-color:${cor}"><span>${rotulo}</span><b>${lista.length}</b></div>
+      <div class="trc-col-passo">${passo}</div>
+      ${lista.map(rclCartaoHtml).join('') || '<div class="trc-vazio">nada aqui</div>'}
+    </div>`;
+  }).join('');
+  const fim = da('fim').sort((p, q) => data(q).localeCompare(data(p))), box = document.getElementById('rcl-fim');
+  box.style.display = fim.length ? '' : 'none';
+  box.innerHTML = `<summary>Avaliadas e desativadas (${fim.length})</summary><div class="trc-board" style="margin-top:8px">${fim.slice(0, 60).map(rclCartaoHtml).join('')}</div>`;
+  document.getElementById('rcl-resumo').textContent = `${da('responder').length + da('replica').length} esperando a gente · ${da('mimo').length} para mandar brinde · ${da('avaliar').length} esperando avaliação`;
+}
+async function rclAtualizar() {
+  rclRender();
+  const r = await carregarNuvem('reclame-aqui');
+  _rclErro = r === undefined;
+  if (r) saveLocal('vc:reclame-aqui', mesclarListas('itens', r, rclGetConfig()));
+  rclRender();
+}
+function rclAcao(id, acao, el) {
+  if (acao === 'link') {
+    navigator.clipboard.writeText(RCL_LINK_CLIENTE).then(() => { if (el) el.textContent = 'copiado'; setTimeout(rclRender, 1200); }, () => prompt('Copie o link:', RCL_LINK_CLIENTE));
+    return;
+  }
+  const cfg = rclGetConfig(), t = (cfg.itens || []).find(i => String(i.id) === id), dados = {};
+  if (!t) return;
+  if (acao === 'nota') {
+    dados.texto = (prompt(`Anotar no caso de ${t.cliente}:`, '') || '').trim().slice(0, 300);
+    if (!dados.texto) return;
+  } else if (acao === 'mimo') {
+    const v = prompt(`O que foi para ${t.cliente}? (brinde, presente, cartinha, e o rastreio se tiver)`, 'brinde com cartinha');
+    if (v === null) return;
+    dados.mimo = v.trim().slice(0, 200) || 'brinde';
+  } else if (acao === 'avaliada') {
+    const v = prompt(`Que nota ${t.cliente} deu, de 0 a 10?`, '');
+    if (v === null) return;
+    dados.nota = rclNota(v);
+    if (dados.nota === null) { alert('A nota precisa ser um número de 0 a 10.'); return; }
+    dados.resolvida = confirm('O cliente marcou o problema como RESOLVIDO?\n\nOK = resolvido\nCancelar = não resolvido');
+  } else if (acao === 'desativada') {
+    if (!confirm(`A reclamação de ${t.cliente} foi desativada no Reclame Aqui?`)) return;
+  }
+  if (!rclAplicar(t, acao, dados, new Date().toISOString())) return;
+  carimbarItem(t);
+  rclSalvar(cfg);
+  rclRender();
+}
+function rclNova() {
+  const campo = k => document.getElementById('rcl-n-' + k), v = k => campo(k).value.trim();
+  const id = v('id').replace(/\D/g, ''), erro = document.getElementById('rcl-n-erro'), cfg = rclGetConfig();
+  erro.textContent = !id || !v('cliente') || !v('data') ? 'Preencha o número da reclamação, o cliente e a data.'
+    : (cfg.itens || []).some(t => String(t.id) === id) ? 'Essa reclamação já está na aba.' : '';
+  if (erro.textContent) return;
+  cfg.itens = [...(cfg.itens || []), { id, cliente: v('cliente'), pedido: v('pedido').replace(/\D/g, ''), cidade: v('cidade'), titulo: v('titulo'),
+    reclamada_em: v('data') + 'T12:00:00-03:00', criado_em: new Date().toISOString(), notas: [] }];
+  ['id', 'cliente', 'pedido', 'cidade', 'titulo', 'data'].forEach(k => { campo(k).value = ''; });
+  document.getElementById('rcl-nova').open = false;
+  rclSalvar(cfg);
+  rclRender();
+}
+function abrirReclame(item) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (item) item.classList.add('active');
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+    clearTimeout(saveTimer); salvarModelo();
+  }
+  estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
+  modeloAtual = '__reclame__';
+  location.hash = 'reclame';
+  document.getElementById('model-title').innerHTML = '<span style="font-family:\'Bebas Neue\',\'Arial Narrow\',sans-serif;font-weight:400;font-size:26px;letter-spacing:0.1em">RECLAME AQUI</span>';
+  document.getElementById('model-sub').textContent = '';
+  document.getElementById('topbar-actions').style.display = 'none';
+  document.getElementById('tabs-modelo').style.display = 'none';
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-reclame').classList.add('active');
+  document.body.classList.add('precos-mode');
+  const ok = sessionStorage.getItem('fin-ok') === '1';
+  document.getElementById('rcl-gate').style.display = ok ? 'none' : '';
+  document.getElementById('rcl-content').style.display = ok ? '' : 'none';
+  if (ok) rclAtualizar(); else setTimeout(() => document.getElementById('rcl-senha')?.focus(), 60);
+  closeSidebar();
+}
+async function rclUnlock() {
+  const v = document.getElementById('rcl-senha').value;
+  if (await conferirSenha(v) === 'dona') {
+    sessionStorage.setItem('fin-ok', '1');
+    document.getElementById('rcl-erro').textContent = '';
+    document.getElementById('rcl-senha').value = '';
+    document.getElementById('rcl-gate').style.display = 'none';
+    document.getElementById('rcl-content').style.display = '';
+    rclAtualizar();
+  } else {
+    document.getElementById('rcl-erro').textContent = 'Senha incorreta';
+  }
+}
 
 function abrirFrete(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -5248,7 +5451,7 @@ function flxPopularMeses() {
 function abrirFluxo(item) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   if (item) item.classList.add('active');
-  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
+  if (!['__dashboard__', '__financeiro__', '__precos__', '__trafego__', '__fluxo__', '__atendimento__', '__trocas__', '__pacotes__', '__reclame__', '__frete__', '__notas__', '__instagram__'].includes(modeloAtual) && (estEditado || prodEditado || cfgEditado)) {
     clearTimeout(saveTimer); salvarModelo();
   }
   estEditado = false; prodEditado = false; cfgEditado = false; esconderBtnSalvar();
@@ -18132,7 +18335,7 @@ function iniciarApp() {
   _appIniciado = true;
 
 const _hashKey = location.hash.replace('#', '');
-const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', instagram: '__instagram__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', pacotes: '__pacotes__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
+const _ESPECIAIS = { confeccao: '__confeccao__', precos: '__precos__', financeiro: '__financeiro__', trafego: '__trafego__', instagram: '__instagram__', notas: '__notas__', fluxo: '__fluxo__', atendimento: '__atendimento__', trocas: '__trocas__', pacotes: '__pacotes__', reclame: '__reclame__', frete: '__frete__', modelagem: '__modelagem__', corte: '__corte__', costura: '__costura__' };
 modeloAtual = _ESPECIAIS[_hashKey] || ((_hashKey && MODELOS[_hashKey]) ? _hashKey : '__dashboard__');
 // Perfis de oficina não escolhem tela: entram direto na aba deles e ficam nela
 if (ehPerfilCorte())     modeloAtual = '__corte__';
@@ -18166,6 +18369,8 @@ if (modeloAtual === '__confeccao__') {
   abrirTrocas(null); // restaura a aba Trocas após F5
 } else if (modeloAtual === '__pacotes__') {
   abrirPacotes(null); // restaura a aba Pacotes parados após F5
+} else if (modeloAtual === '__reclame__') {
+  abrirReclame(null); // restaura a aba Reclame Aqui após F5
 } else if (modeloAtual === '__frete__') {
   abrirFrete(null); // restaura a aba Frete após F5
 } else if (modeloAtual === '__modelagem__') {
@@ -18192,6 +18397,7 @@ const _renderInicial = () => {
   else if (modeloAtual === '__atendimento__') { if (sessionStorage.getItem('fin-ok') === '1') atdShowSub(ATD_SUB_INICIAL); }
   else if (modeloAtual === '__trocas__') { if (sessionStorage.getItem('fin-ok') === '1') trcAtualizar(); }
   else if (modeloAtual === '__pacotes__') { if (sessionStorage.getItem('fin-ok') === '1') pacAtualizar(); }
+  else if (modeloAtual === '__reclame__') { if (sessionStorage.getItem('fin-ok') === '1') rclAtualizar(); }
   else if (modeloAtual === '__frete__') { if (sessionStorage.getItem('fin-ok') === '1') frtCarregarMes(); }
   else if (modeloAtual === '__modelagem__') { if (sessionStorage.getItem('mdl-ok') === '1') mdlCarregarLista(); }
   else renderModelo(modeloAtual);
