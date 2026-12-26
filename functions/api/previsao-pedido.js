@@ -23,6 +23,10 @@ const SB_URL = 'https://hckzsblwyabmhzbjdjgx.supabase.co';
 const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhja3pzYmx3eWFibWh6Ympkamd4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxNTEyOTIsImV4cCI6MjA5NDcyNzI5Mn0.guif8jtidWmfqykhgDgPJiaRbWLoEEDMp1usTlAs1dQ';
 const SIZES = ['PP', 'P', 'M', 'G', 'GG', 'G1'];
 const SHOE_SIZES = ['34', '35', '36', '37', '38', '39', '40'];
+// Calçado de revenda usa 34 a 40. Pelo índice sozinho, a Flat 35 saía como "P" e a 36 como "M" (26/12/2026).
+// CÓPIA dos `revenda` do data.js, que tests/previsao-pedido.test.mjs confere.
+const CALCADOS = ['flat', 'sandalia-gladiadora', 'coturno'];
+const tamanhosDe = (key, idx) => (CALCADOS.includes(key) || idx >= SIZES.length ? SHOE_SIZES : SIZES);
 
 // Modelo de tamanho único guarda estoque e levas na posição 0, mas o pedido chega com o tamanho
 // da variante (P, M, G...). Lendo a posição do pedido, a peça em corte saía como "sem_leva" e o
@@ -174,7 +178,7 @@ export async function onRequestGet(context) {
 
     const pendentes = pecas.map((p) => {
       const d = linhas[p.key];
-      const tamanhos = (d && d.tamanhos) || (p.idx < SIZES.length ? SIZES : SHOE_SIZES);
+      const tamanhos = (d && d.tamanhos) || tamanhosDe(p.key, p.idx);
       return { peca: (d && d.nome) || p.key, cor: p.cor, tamanho: tamanhos[p.idx] || SIZES[p.idx] || String(p.idx), ...situacaoPeca(d, p.cor, idxEstoque(p.key, p.idx)) };
     });
     return new Response(JSON.stringify({ pedido: o.name, ...resumoPrevisao(pendentes, String(o.tags || '').split(',').map((t) => t.trim()).includes('liberar-parcial')) }), { headers });

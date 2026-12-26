@@ -14,8 +14,8 @@ import { dirname, join } from 'node:path';
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(join(raiz, 'functions/api/previsao-pedido.js'), 'utf8');
 const puro = src.slice(src.indexOf('const SIZES'), src.indexOf('export async function onRequestGet'));
-const { situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO } =
-  new Function(puro + '; return { situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO };')();
+const { situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO, CALCADOS, tamanhosDe } =
+  new Function(puro + '; return { situacaoPeca, diaUtilAnterior, pecasDe, idxEstoque, CONJUNTO_PECAS, CONJUNTO_CORES_COMBINADAS, TAMANHO_UNICO, CALCADOS, tamanhosDe };')();
 
 const main = readFileSync(join(raiz, 'main.js'), 'utf8');
 const trecho = (nome) => {
@@ -39,6 +39,12 @@ ok('CONJUNTO_CORES_COMBINADAS', CONJUNTO_CORES_COMBINADAS, doMain('CONJUNTO_CORE
 ok('TAMANHO_UNICO igual aos tamanhoUnico do data.js', [...TAMANHO_UNICO].sort(),
   Object.entries(new Function(readFileSync(join(raiz, 'data.js'), 'utf8') + '; return MODELOS')())
     .filter(([, d]) => d.tamanhoUnico).map(([k]) => k).sort());
+
+ok('CALCADOS igual aos revenda do data.js', [...CALCADOS].sort(),
+  Object.entries(new Function(readFileSync(join(raiz, 'data.js'), 'utf8') + '; return MODELOS')())
+    .filter(([, d]) => d.revenda).map(([k]) => k).sort());
+ok('Flat mostra o número, não a letra', [1, 2, 6].map((i) => tamanhosDe('flat', i)[i]), ['35', '36', '40']);
+ok('roupa continua em letra', tamanhosDe('macaquinho-amplo', 2)[2], 'M');
 
 console.log('\n1b) Tamanho único lê a posição 0, seja qual for o tamanho do pedido (#9367)');
 const unico = { est: { 'Off White': [0, 0, 0, 0, 0] }, prod: { 'Off White': [5, 0, 0, 0, 0] }, status: 'Em corte' };
