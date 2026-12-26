@@ -109,7 +109,9 @@ export async function onRequestPost({ request, env }) {
   const H = { Authorization: `Bearer ${tk}` };
   const [antes, eu] = await Promise.all([get(`https://api.mercadopago.com/v1/chargebacks/${id}`, H), get('https://api.mercadopago.com/users/me', H)]);
   const st = antes.d && antes.d.documentation_status;
-  if (antes.http !== 200 || st !== 'pending') return J({ erro: `caso não recebe documentação (${antes.http}, ${st || 'sem status'})` }, 409);
+  // complemento: true só quando o MP escreveu pedindo mais documento depois da defesa (Evelin #9265, 26/12/2026)
+  const podeEnviar = st === 'pending' || (b.complemento === true && st === 'review_pending');
+  if (antes.http !== 200 || !podeEnviar) return J({ erro: `caso não recebe documentação (${antes.http}, ${st || 'sem status'})` }, 409);
   if (!eu.d || !eu.d.id) return J({ erro: 'não achei o id da conta no Mercado Pago' }, 502);
   const fd = new FormData();
   for (const a of arqs) {
