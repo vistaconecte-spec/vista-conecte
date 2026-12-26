@@ -94,7 +94,8 @@ async function varrer(H, dias) {
 
 // POST /api/mp-contestacoes  {chargeback: "<id>", arquivos: [{nome, tipo, base64}]}
 // Envia a defesa (comprovante de entrega, conversa, nota) pro chargeback. Só rodar com o OK da
-// usuária pra aquele caso. MP aceita jpg/png/pdf, até 10 MB no total.
+// usuária pra aquele caso. MP aceita jpg/png/pdf, até 10 arquivos e 10 MB no total, UMA VEZ SÓ por caso.
+// 26/12/2026: conforme a doc do MP o campo é `file` (era files[]), com X-Caller-Id e X-Idempotency-Key.
 export async function onRequestPost({ request, env }) {
   const tk = env.MP_ACCESS_TOKEN;
   if (!tk) return J({ erro: 'MP_ACCESS_TOKEN ausente' }, 500);
@@ -102,15 +103,23 @@ export async function onRequestPost({ request, env }) {
   const id = String(b.chargeback || '').replace(/\D/g, '');
   const arqs = Array.isArray(b.arquivos) ? b.arquivos : [];
   if (!id || !arqs.length) return J({ erro: 'informe chargeback e arquivos' }, 400);
+  if (arqs.length > 10) return J({ erro: 'o Mercado Pago aceita até 10 arquivos' }, 400);
+  if (arqs.some(a => !/^(application\/pdf|image\/(jpeg|png))$/.test(a.tipo || 'application/pdf'))) return J({ erro: 'só pdf, jpg ou png' }, 400);
+  if (arqs.some(a => !a.base64) || arqs.reduce((t, a) => t + a.base64.length * 0.75, 0) > 10e6) return J({ erro: 'arquivo vazio ou total acima de 10 MB' }, 400);
+  const H = { Authorization: `Bearer ${tk}` };
+  const [antes, eu] = await Promise.all([get(`https://api.mercadopago.com/v1/chargebacks/${id}`, H), get('https://api.mercadopago.com/users/me', H)]);
+  const st = antes.d && antes.d.documentation_status;
+  if (antes.http !== 200 || st !== 'pending') return J({ erro: `caso não recebe documentação (${antes.http}, ${st || 'sem status'})` }, 409);
+  if (!eu.d || !eu.d.id) return J({ erro: 'não achei o id da conta no Mercado Pago' }, 502);
   const fd = new FormData();
   for (const a of arqs) {
     const bin = Uint8Array.from(atob(a.base64 || ''), c => c.charCodeAt(0));
-    fd.append('files[]', new Blob([bin], { type: a.tipo || 'application/pdf' }), a.nome || 'documento.pdf');
+    fd.append('file', new Blob([bin], { type: a.tipo || 'application/pdf' }), a.nome || 'documento.pdf');
   }
   const r = await fetch(`https://api.mercadopago.com/v1/chargebacks/${id}/documentation`, {
-    method: 'POST', headers: { Authorization: `Bearer ${tk}` }, body: fd
+    method: 'POST', headers: { ...H, 'X-Caller-Id': String(eu.d.id), 'X-Idempotency-Key': crypto.randomUUID() }, body: fd
   });
   const t = await r.text();
-  const depois = await get(`https://api.mercadopago.com/v1/chargebacks/${id}`, { Authorization: `Bearer ${tk}` });
+  const depois = await get(`https://api.mercadopago.com/v1/chargebacks/${id}`, H);
   return J({ http: r.status, resposta: t.slice(0, 500), documentacao: depois.d && depois.d.documentation_status }, r.ok ? 200 : 502);
 }
